@@ -1,0 +1,101 @@
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans SC', sans-serif;
+  color-scheme: light dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #e9ebee;
+}
+
+.demo-shell {
+  min-height: 100dvh;
+  background: var(--wm-bg);
+  color: var(--wm-fg);
+}
+
+.demo-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--wm-border);
+  background: var(--wm-titlebar);
+}
+
+.demo-btn,
+.demo-field select,
+.demo-window-body input {
+  padding: 5px 10px;
+  border: 1px solid var(--wm-border);
+  border-radius: 6px;
+  background: var(--wm-bg);
+  color: var(--wm-fg);
+  font: inherit;
+  font-size: 13px;
+}
+
+.demo-btn {
+  cursor: pointer;
+}
+
+.demo-btn:hover {
+  background: var(--wm-hover);
+}
+
+.demo-spacer {
+  flex: 1;
+}
+
+.demo-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--wm-muted);
+}
+
+.demo-stage {
+  max-width: 720px;
+  padding: 48px 24px;
+}
+
+.demo-stage h1 {
+  margin: 0 0 12px;
+}
+
+.demo-stage p {
+  color: var(--wm-muted);
+  line-height: 1.7;
+}
+
+.demo-window-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.demo-window-body h3 {
+  margin: 0;
+}
+
+.demo-window-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--wm-muted);
+}
+
+.demo-hint {
+  margin: 0;
+  color: var(--wm-muted);
+  font-size: 12px;
+}
