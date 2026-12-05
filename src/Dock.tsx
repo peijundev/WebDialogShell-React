@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactElement,
@@ -18,6 +19,33 @@ export default function Dock(): ReactElement | null {
   const windows = useManagedWindows();
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [revealed, setRevealed] = useState(false);
+  const hideTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+    },
+    [],
+  );
+
+  function clearHideTimer(): void {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  }
+
+  function revealDock(): void {
+    clearHideTimer();
+    if (config.dockAutoHide) setRevealed(true);
+  }
+
+  function scheduleHide(): void {
+    if (!config.dockAutoHide) return;
+    clearHideTimer();
+    hideTimerRef.current = window.setTimeout(() => setRevealed(false), config.dockAutoHideDelay);
+  }
 
   useEffect(() => {
     if (!drag) return undefined;
@@ -40,16 +68,20 @@ export default function Dock(): ReactElement | null {
     };
   }, [drag, config]);
 
-  if (!config.enabled || !config.dock || windows.length === 0) return null;
-  if (windows.some((item) => item.fullscreen && !item.minimized)) return null;
+  const listedWindows = windows.filter(
+    (item) => !item.hidden && (!config.dockOnlyMinimized || item.minimized),
+  );
+  if (!config.enabled || !config.dock || listedWindows.length === 0) return null;
+  if (listedWindows.some((item) => item.fullscreen && !item.minimized)) return null;
 
-  const visible = windows.filter((item) => !item.minimized);
+  const visible = listedWindows.filter((item) => !item.minimized);
   const activeId = visible.length
     ? visible.reduce((top, item) => (item.zIndex > top.zIndex ? item : top)).id
     : null;
 
   function startDrag(event: ReactPointerEvent<HTMLButtonElement>): void {
     if (!config.onDockPositionChange) return;
+    revealDock();
     event.preventDefault();
     setOffset({ x: 0, y: 0 });
     setDrag({ x: event.clientX, y: event.clientY });
@@ -68,16 +100,31 @@ export default function Dock(): ReactElement | null {
   };
 
   return (
-    <div
-      className={[
-        'wm-dock',
-        positionClass[config.dockPosition],
-        drag ? 'wm-dock-dragging' : '',
-      ].filter(Boolean).join(' ')}
-      style={style}
-      role="toolbar"
-      aria-label={config.labels.dock}
-    >
+    <>
+      {config.dockAutoHide && (
+        <div
+          className={`wm-dock-trigger wm-dock-trigger-${config.dockPosition}`}
+          onPointerEnter={revealDock}
+          aria-hidden="true"
+        />
+      )}
+      <div
+        className={[
+          'wm-dock',
+          positionClass[config.dockPosition],
+          drag ? 'wm-dock-dragging' : '',
+          config.dockWrap ? 'wm-dock-wrap' : '',
+          config.dockAutoHide ? 'wm-dock-autohide' : '',
+          config.dockAutoHide && !revealed ? 'wm-dock-hidden' : '',
+          config.dockOnlyMinimized ? 'wm-dock-only-minimized' : '',
+        ].filter(Boolean).join(' ')}
+        style={style}
+        role="toolbar"
+        aria-label={config.labels.dock}
+        onPointerEnter={revealDock}
+        onPointerLeave={scheduleHide}
+        onFocusCapture={revealDock}
+      >
       <button
         className="wm-dock-grip"
         type="button"
@@ -88,7 +135,7 @@ export default function Dock(): ReactElement | null {
       >
         ⠿
       </button>
-      {windows.map((item) => (
+      {listedWindows.map((item) => (
         <button
           key={item.id}
           type="button"
@@ -98,6 +145,7 @@ export default function Dock(): ReactElement | null {
             item.id === activeId ? 'wm-dock-item-active' : '',
           ].filter(Boolean).join(' ')}
           title={item.minimized ? `${config.labels.restore} ${item.title}` : item.title}
+          aria-label={item.minimized ? `${config.labels.restore} ${item.title}` : item.title}
           onClick={() => {
             if (item.minimized) item.restore();
             else item.focus();
@@ -113,11 +161,13 @@ export default function Dock(): ReactElement | null {
           className="wm-dock-item wm-dock-desktop"
           type="button"
           title={config.labels.showDesktop}
+          aria-label={config.labels.showDesktop}
           onClick={() => visible.forEach((item) => item.minimize())}
         >
           {config.labels.showDesktop}
         </button>
       )}
-    </div>
+      </div>
+    </>
   );
 }

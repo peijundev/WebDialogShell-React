@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  autosizedRect,
+  clampRect,
   maximizedRect,
   nearestDockPosition,
+  positionRect,
   snapRect,
   snapZoneFor,
   workArea,
@@ -58,6 +61,114 @@ describe('snapZoneFor', () => {
   it('returns null in the middle or when disabled', () => {
     expect(snapZoneFor({ x: 600, y: 400 }, viewport, 48, true)).toBeNull();
     expect(snapZoneFor({ x: 2, y: 400 }, viewport, 48, false)).toBeNull();
+  });
+
+  it('prefers corners when both axes are within the threshold', () => {
+    expect(snapZoneFor({ x: 10, y: 10 }, viewport, 48, true)).toBe('top-left');
+    expect(snapZoneFor({ x: 1190, y: 10 }, viewport, 48, true)).toBe('top-right');
+    expect(snapZoneFor({ x: 10, y: 790 }, viewport, 48, true)).toBe('bottom-left');
+    expect(snapZoneFor({ x: 1190, y: 790 }, viewport, 48, true)).toBe('bottom-right');
+    expect(snapZoneFor({ x: 10, y: 10 }, viewport, 48, true, false)).toBe('left');
+  });
+});
+
+describe('corner snapRect', () => {
+  const area = { left: 220, top: 0, width: 980, height: 744 };
+
+  it('splits into quarters', () => {
+    expect(snapRect(area, 'top-left')).toEqual({ left: 220, top: 0, width: 490, height: 372 });
+    expect(snapRect(area, 'top-right')).toEqual({ left: 710, top: 0, width: 490, height: 372 });
+    expect(snapRect(area, 'bottom-left')).toEqual({ left: 220, top: 372, width: 490, height: 372 });
+    expect(snapRect(area, 'bottom-right')).toEqual({ left: 710, top: 372, width: 490, height: 372 });
+  });
+});
+
+describe('positionRect', () => {
+  const size = { width: 400, height: 300 };
+
+  it('centers and resolves px / percent edges', () => {
+    expect(positionRect('center', size, viewport, 200, 150)).toEqual({
+      left: 400,
+      top: 250,
+      width: 400,
+      height: 300,
+    });
+    expect(positionRect({ left: 40, top: '25%' }, size, viewport, 200, 150)).toEqual({
+      left: 40,
+      top: 200,
+      width: 400,
+      height: 300,
+    });
+    expect(positionRect({ right: 60, bottom: 40 }, size, viewport, 200, 150)).toEqual({
+      left: 740,
+      top: 460,
+      width: 400,
+      height: 300,
+    });
+    expect(positionRect({ left: '10%', top: '50%' }, size, viewport, 200, 150)).toEqual({
+      left: 120,
+      top: 400,
+      width: 400,
+      height: 300,
+    });
+  });
+
+  it('derives size when opposite edges are both provided', () => {
+    expect(positionRect({ left: '10%', right: '10%' }, size, viewport, 200, 150)).toEqual({
+      left: 120,
+      top: 250,
+      width: 960,
+      height: 300,
+    });
+    expect(positionRect({ top: '10%', bottom: '10%' }, size, viewport, 200, 150)).toEqual({
+      left: 400,
+      top: 80,
+      width: 400,
+      height: 640,
+    });
+  });
+
+  it('clamps to maxWidth / maxHeight', () => {
+    expect(positionRect('center', { width: 900, height: 700 }, viewport, 200, 150, 500, 400)).toEqual({
+      left: 350,
+      top: 200,
+      width: 500,
+      height: 400,
+    });
+  });
+
+  it('falls back to center for invalid values and returns null without a position', () => {
+    expect(positionRect({ left: 'nope', top: 'nope' }, size, viewport, 200, 150)).toEqual({
+      left: 400,
+      top: 250,
+      width: 400,
+      height: 300,
+    });
+    expect(positionRect(undefined, size, viewport, 200, 150)).toBeNull();
+  });
+});
+
+describe('max size clamping', () => {
+  it('caps clampRect and maximizedRect', () => {
+    expect(
+      clampRect({ left: 10, top: 10, width: 900, height: 700 }, viewport, 200, 150, 500, 400),
+    ).toEqual({ left: 10, top: 10, width: 500, height: 400 });
+    expect(maximizedRect({ left: 0, top: 0, width: 1200, height: 800 }, 200, 150, 500, 400)).toEqual({
+      left: 8,
+      top: 8,
+      width: 500,
+      height: 400,
+    });
+  });
+});
+
+describe('autosizedRect', () => {
+  const metrics = { contentWidth: 640, contentHeight: 420, chromeWidth: 2, chromeHeight: 40 };
+
+  it('adds chrome and clamps to min / max / viewport', () => {
+    expect(autosizedRect(metrics, viewport, 200, 150)).toEqual({ width: 642, height: 460 });
+    expect(autosizedRect(metrics, viewport, 700, 500)).toEqual({ width: 700, height: 500 });
+    expect(autosizedRect(metrics, viewport, 200, 150, 500, 300)).toEqual({ width: 500, height: 300 });
   });
 });
 

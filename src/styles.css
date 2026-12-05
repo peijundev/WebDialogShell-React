@@ -58,6 +58,15 @@
   container-type: inline-size;
 }
 
+.wm-window:focus {
+  outline: none;
+}
+
+.wm-window:focus-visible {
+  outline: 2px solid var(--wm-accent);
+  outline-offset: 2px;
+}
+
 .wm-window.wm-dragging {
   user-select: none;
 }
@@ -126,6 +135,10 @@
   touch-action: none;
 }
 
+.wm-titlebar.wm-titlebar-static {
+  cursor: default;
+}
+
 .wm-titlebar h2 {
   min-width: 0;
   margin: 0;
@@ -184,6 +197,20 @@
   padding: 14px;
   overflow: auto;
   scrollbar-gutter: stable;
+}
+
+.wm-body-autosize {
+  width: max-content;
+  min-height: max-content;
+}
+
+.wm-iframe {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--wm-bg);
 }
 
 .wm-footer {
@@ -274,7 +301,56 @@
   border-radius: var(--wm-radius-large);
   box-shadow: var(--wm-shadow);
   translate: var(--wm-dock-dx, 0px) var(--wm-dock-dy, 0px);
-  transition: translate var(--wm-anim, 160ms) ease-out;
+  transition:
+    translate var(--wm-anim, 160ms) ease-out,
+    opacity var(--wm-anim, 160ms) ease-out;
+}
+
+.wm-dock-wrap {
+  flex-wrap: wrap;
+}
+
+.wm-dock.wm-dock-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wm-dock-bottom.wm-dock-hidden {
+  translate: 0 calc(100% + 24px);
+}
+
+.wm-dock-left.wm-dock-hidden {
+  translate: calc(-100% - 24px) 0;
+}
+
+.wm-dock-right.wm-dock-hidden {
+  translate: calc(100% + 24px) 0;
+}
+
+.wm-dock-trigger {
+  position: fixed;
+  z-index: 4999;
+}
+
+.wm-dock-trigger-bottom {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 8px;
+}
+
+.wm-dock-trigger-left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+}
+
+.wm-dock-trigger-right {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
 }
 
 .wm-dock.wm-dock-dragging {

@@ -9,10 +9,18 @@ Built with React state, Pointer Events and CSS. No third-party window library.
 ## Features
 
 - Drag by titlebar, resize from 8 directions
+- Window events: focus / blur, move / resize, minimize / maximize / fullscreen / restore
+- Cancelable close through `onBeforeClose`
 - Minimize / maximize / restore / fullscreen (`Esc` exits fullscreen)
-- Dock with every open window: restore, focus, "show desktop"
+- Initial minimized / maximized / fullscreen / hidden states
+- Per-window control switches (`controls` / `noMin` / `noMax` / ...)
+- Edge and corner snapping: left / right / bottom halves, top maximizes, corners quarter the work area
+- `defaultPosition` with px / percentages / center, plus `maxWidth` / `maxHeight`
+- Content autosizing with min / max bounds
+- iframe / URL content, `onLoad`, and a custom portal `mount`
+- Dock with every visible or minimized window: restore, focus, "show desktop"
 - Draggable dock: bottom / left / right, with edge snapping
-- Drag a titlebar to a screen edge to snap: left half, right half, top half, bottom half
+- Optional dock auto-hide, wrapping, and minimized-only mode
 - Maximized and snapped windows reserve space for the dock
 - Per-window geometry persistence through an injectable storage adapter
 - Light / dark / system theme tokens, fully overridable with CSS variables
@@ -67,11 +75,11 @@ export function App() {
 }
 ```
 
-`Window` can be opened/closed by normal React conditional rendering. Every mounted window is registered in the dock automatically.
+`Window` can be opened/closed by normal React conditional rendering. Every managed, non-hidden mounted window is registered in the dock automatically.
 
 ### Imperative handle
 
-`Window` forwards a `WindowHandle` ref. Methods are no-ops when the manager is disabled or when the window uses the narrow-screen fallback, except for `close()` and `getState()`.
+`Window` forwards a `WindowHandle` ref. Window-management methods are no-ops when the manager is disabled or when the window uses the narrow-screen fallback; `close()`, `show()`, `hide()` and `getState()` always work.
 
 ```tsx
 import { useRef } from 'react';
@@ -87,13 +95,15 @@ windowRef.current?.move(120, 96);
 windowRef.current?.resize(720, 480);
 windowRef.current?.minimize();
 windowRef.current?.restore();
+windowRef.current?.show();
+windowRef.current?.hide();
 windowRef.current?.maximize();
 windowRef.current?.fullscreen();
 windowRef.current?.focus();
 const state = windowRef.current?.getState();
 ```
 
-`close()` only invokes `onClose`; the parent still owns unmounting the window.
+`close()` runs `onBeforeClose` first and only invokes `onClose` when the guard allows it; the parent still owns unmounting the window.
 
 ## API
 
@@ -104,9 +114,15 @@ const state = windowRef.current?.getState();
 | `enabled` | `true` | Master switch. `false` renders plain fixed windows without WM chrome. |
 | `dock` | `true` | Show the dock. |
 | `dockPosition` | `'bottom'` | `bottom` / `left` / `right`. |
+| `dockAutoHide` | `false` | Hide the dock until the pointer reaches its screen edge. |
+| `dockAutoHideDelay` | `300` | Hide delay in ms (0–2000). |
+| `dockWrap` | `false` | Let dock items wrap instead of scrolling. |
+| `dockOnlyMinimized` | `false` | List only minimized windows in the dock. |
 | `onDockPositionChange` | — | Enables dragging the dock; called after it snaps to an edge. |
 | `snap` | `true` | Enable drag-to-edge snapping. |
 | `snapThreshold` | `48` | Trigger distance in px (12–160). |
+| `snapCorners` | `true` | Allow corner drags to snap to a quarter of the work area. |
+| `snapPreview` | `true` | Show the translucent snap target preview while dragging. |
 | `fullscreen` | `true` | Show the fullscreen control. |
 | `animationMs` | `160` | Open/restore animation, 0–600. |
 | `breakpoint` | `860` | At or below this viewport width windows render full-screen. |
@@ -120,21 +136,54 @@ const state = windowRef.current?.getState();
 | Prop | Default | Description |
 |---|---|---|
 | `title` | required | Titlebar text and dock label. |
-| `ref` | — | `WindowHandle` for `focus` / `minimize` / `restore` / `maximize` / `fullscreen` / `close` / `move` / `resize` / `getState`. |
-| `onClose` | — | Close button handler. |
+| `ref` | — | `WindowHandle` for `focus` / `minimize` / `restore` / `show` / `hide` / `maximize` / `fullscreen` / `close` / `move` / `resize` / `getState`. |
+| `onClose` | — | Close handler, called after `onBeforeClose` allows the close. |
+| `onBeforeClose` | — | Return `false` (or resolve `false`) to cancel a close request. |
+| `onFocus` / `onBlur` | — | Focus changes. The focused window is the top-most non-minimized window; `onBlur` also fires when the window is minimized or the manager is disabled. |
+| `onMove` / `onResize` | — | Called with the next `Rect` during pointer drag / resize and imperative `move()` / `resize()`. |
+| `onMinimize` / `onMaximize` / `onFullscreen` | — | Called when entering the corresponding state. |
+| `onRestore` | — | Called when leaving minimized / maximized / fullscreen / hidden. |
+| `defaultMinimized` | `false` | Start minimized (in the dock, not on the workspace). |
+| `defaultMaximized` | `false` | Start maximized. |
+| `defaultFullscreen` | `false` | Start fullscreen. |
+| `defaultHidden` | `false` | Start hidden; not rendered and not listed in the dock. |
 | `id` | `useId()` | Stable id, also used for persistence. |
 | `storageKey` | `wm:<id>:rect` | Override the rect storage key. |
 | `defaultRect` | — | `{ left, top, width, height }` partial. |
+| `defaultPosition` | — | `'center'` or `{ top, right, bottom, left }`; values are px or `'25%'`. Opposite edges derive the size. Stored geometry wins. |
 | `defaultWidth` / `defaultHeight` | `900` / `640` | Initial size. |
 | `minWidth` / `minHeight` | `360` / `220` | Minimum size. |
+| `maxWidth` / `maxHeight` | — | Maximum size, applied to initial geometry, resize, maximize and snap. |
+| `autosize` | `false` | Measure content after mount and on content resize; clamped by min / max. |
+| `controls` | all `true` | `{ minimize, maximize, fullscreen, close, move, resize }` UI switches. |
+| `noMin` / `noMax` / `noFull` / `noClose` / `noMove` | `false` | Aliases for the corresponding `controls` switches. |
 | `resizable` | `true` | Show resize handles. |
 | `className` / `bodyClassName` | — | Extra classes for the frame / body. |
 | `footer` | — | Optional footer node. |
+| `url` | — | Render this URL in an iframe instead of `children`. |
+| `onLoad` | — | Called when the iframe finishes loading. |
+| `mount` | `document.body` | Portal the window into this element. |
 | `closeOnEscape` | `false` | Close on `Esc` in addition to exiting fullscreen. |
+| `escapePolicy` | `'fullscreen-first'` | `fullscreen-first` / `close` / `none`. Close actions apply to the focused window; fullscreen exits regardless. |
+| `autoFocus` | `true` | Focus the window on mount and return focus to the previous element on unmount. |
+| `focusTrap` | `false` | Keep Tab focus inside the window; sets `aria-modal`. |
+| `keyboardMoveResize` | `false` | Arrow keys move; Shift + arrows resize. |
+| `keyboardStep` | `16` | Keyboard move / resize step in px (1–100). |
+
+Event callbacks are notifications only; returning a value does not change window behaviour. The initial top-most window receives `onFocus` after mount.
+
+### Geometry and content notes
+
+- `defaultPosition` percentages are relative to the viewport. `{ left: '10%', right: '10%' }` and `{ top: '10%', bottom: '10%' }` derive the size from the opposite edges. Persisted geometry takes precedence over the initial position.
+- `autosize` measures content plus titlebar / body padding / footer, uses `ResizeObserver` when available, and re-measures on viewport resize. Min / max bounds still apply.
+- `url` renders an iframe and ignores `children`; `onLoad` fires from that iframe.
+- `mount` portals the window after hydration. SSR and the first client render stay inline, so the markup remains deterministic.
+- `onBeforeClose` may return a promise; repeated close requests are ignored while a decision is pending.
+- `controls` / `no*` change UI affordances and pointer interaction. Imperative ref methods remain available.
 
 ### `<Dock />`
 
-Renders nothing when there are no windows, the dock is disabled, or a visible window is fullscreen. Minimized fullscreen windows keep the dock available so they can be restored.
+Renders nothing when there are no listed windows, the dock is disabled, or a visible window is fullscreen. Hidden windows are not listed. Minimized fullscreen windows keep the dock available so they can be restored. With `dockOnlyMinimized`, only minimized windows are listed; `dockAutoHide` keeps a thin edge trigger visible so the dock can be revealed.
 
 ### Styles
 
@@ -152,6 +201,34 @@ Import `webdialogshell-react/styles.css` once. All classes are namespaced `wm-*`
 
 The full token list is at the top of `src/styles.css`.
 
+## Accessibility
+
+- The frame is `role="dialog"` with `aria-labelledby`; titlebar controls, resize handles and dock items have `aria-label`.
+- `autoFocus` (default `true`) moves focus into the window after mount and returns it to the previously focused element when the window unmounts. Set `autoFocus={false}` to opt out.
+- `focusTrap` (default `false`) keeps Tab / Shift+Tab inside the window and adds `aria-modal="true"`.
+- `keyboardMoveResize` (default `false`) enables arrow-key movement and Shift + arrow resizing; `keyboardStep` defaults to 16px and is clamped to 1–100.
+- `escapePolicy` defaults to `fullscreen-first`: exit fullscreen first, then close when `closeOnEscape` is set. `close` always requests a close; `none` ignores Escape.
+- The Demo exposes toggles for auto focus, focus trap, keyboard movement and the Escape policy.
+
+## SSR and Next.js
+
+The first server render is deterministic:
+
+- `Window` renders inline during SSR; the default `document.body` portal starts after hydration.
+- Geometry, media queries, `localStorage` and `ResizeObserver` are read in effects only.
+- Pass `storage={null}` when you do not want persistence during evaluation.
+- `renderToString` tests cover windows, iframes, hidden / fullscreen initial states, autosize and focus trap markup.
+
+For the App Router, keep the window tree in a client component (`'use client'`) and import the stylesheet from the layout. See [`examples/nextjs-app-router`](examples/nextjs-app-router) for a minimal example.
+
+## Themes and motion
+
+Theme tokens are defined on `.wm-root` and can be overridden there or on `.wm-root[data-wm-theme='dark']`:
+
+`--wm-bg`, `--wm-fg`, `--wm-muted`, `--wm-border`, `--wm-titlebar`, `--wm-hover`, `--wm-accent`, `--wm-accent-fg`, `--wm-danger`, `--wm-shadow`, `--wm-radius`, `--wm-radius-large`, `--wm-anim`.
+
+`theme="system"` reacts to `prefers-color-scheme` changes after mount. The Demo includes three sample token + decoration sets (demo-only): macOS Sonoma traffic lights and translucent titlebar, Material 3 tonal app bar with button ripples, and KDE Breeze compact window controls with a blue accent. `@media (prefers-reduced-motion: reduce)` disables the window open animation, dock transition and Material ripple; `animationMs: 0` disables the window animation explicitly.
+
 ## Project structure
 
 ```text
@@ -165,6 +242,8 @@ src/
   styles.css      .wm-* styles and theme tokens
 demo/             Vite demo application
 test/             Vitest + Testing Library tests
+examples/         Next.js App Router example
+.github/          GitHub Actions CI
 PROJECT_RULES.md  project rules (commits, config, SSR, naming, parity)
 AGENTS.md         agent/contributor handoff and constraints
 TODO.ts           execution checklist, indexed by the WebStorm TODO panel
@@ -179,9 +258,10 @@ npm run dev         # demo app
 npm run build:lib   # emit dist/ + styles.css
 npm run typecheck
 npm run lint
-npm test            # single run
-npm run test:watch  # watch mode
-npm run test:debug  # Node inspector on 127.0.0.1:9229
+npm test             # single run
+npm run test:coverage # V8 coverage + thresholds
+npm run test:watch   # watch mode
+npm run test:debug   # Node inspector on 127.0.0.1:9229
 ```
 
 ## IDE (WebStorm)
@@ -206,7 +286,9 @@ The Vite dev URL is pinned in `vite.config.ts` (`host: 127.0.0.1`, `port: 5173`,
 - Managed windows are fixed-position DOM nodes, not OS windows; they stay inside the browser viewport.
 - One provider owns one window registry. Multiple providers on one page are isolated, but windows cannot move between them.
 - Multi-monitor / cross-window dragging is out of scope.
-- No focus trap yet; the host app owns dialog semantics for forms.
+- Focus trapping and keyboard movement are opt-in (`focusTrap`, `keyboardMoveResize`); windows are not modal by default.
+- Windows portal to `document.body` by default after hydration; use `mount` to choose another host.
+- iframe content is rendered as-is; sandboxing and cross-origin policies belong to the host app.
 
 ## License
 

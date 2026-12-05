@@ -33,22 +33,34 @@ function browserStorage(): WindowStorage | null {
   }
 }
 
-function resolveConfig(input: WindowManagerConfig): ResolvedWindowManagerConfig {
+function resolveConfig(
+  input: WindowManagerConfig,
+  fallbackStorage: WindowStorage | null,
+): ResolvedWindowManagerConfig {
   const threshold = Number(input.snapThreshold ?? 48);
   const animation = Number(input.animationMs ?? 160);
+  const autoHideDelay = Number(input.dockAutoHideDelay ?? 300);
   return {
     enabled: input.enabled !== false,
     dock: input.dock !== false,
     dockPosition: input.dockPosition ?? 'bottom',
+    dockAutoHide: input.dockAutoHide === true,
+    dockAutoHideDelay: Number.isFinite(autoHideDelay)
+      ? Math.min(2000, Math.max(0, autoHideDelay))
+      : 300,
+    dockWrap: input.dockWrap === true,
+    dockOnlyMinimized: input.dockOnlyMinimized === true,
     onDockPositionChange: input.onDockPositionChange,
     snap: input.snap !== false,
     snapThreshold: Number.isFinite(threshold) ? Math.min(160, Math.max(12, threshold)) : 48,
+    snapCorners: input.snapCorners !== false,
+    snapPreview: input.snapPreview !== false,
     fullscreen: input.fullscreen !== false,
     animationMs: Number.isFinite(animation) ? Math.min(600, Math.max(0, animation)) : 160,
     breakpoint: Number(input.breakpoint ?? 860) || 860,
     theme: input.theme ?? 'light',
     labels: { ...DEFAULT_LABELS, ...input.labels },
-    storage: input.storage === undefined ? browserStorage() : input.storage,
+    storage: input.storage === undefined ? fallbackStorage : input.storage,
     zIndexBase: Number(input.zIndexBase ?? 1000) || 1000,
   };
 }
@@ -122,7 +134,15 @@ export function WindowManagerProvider({
   config?: WindowManagerConfig;
   children: ReactNode;
 }): ReactElement {
-  const resolved = useMemo(() => resolveConfig(config), [config]);
+  const [defaultStorage, setDefaultStorage] = useState<WindowStorage | null>(null);
+
+  useEffect(() => {
+    // The default storage is resolved after mount so the first render never touches localStorage.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (config.storage === undefined) setDefaultStorage(browserStorage());
+  }, [config.storage]);
+
+  const resolved = useMemo(() => resolveConfig(config, defaultStorage), [config, defaultStorage]);
   const [store] = useState(() => createWindowStore(resolved.zIndexBase));
   const theme = useResolvedTheme(resolved.theme);
 

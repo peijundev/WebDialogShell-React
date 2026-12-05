@@ -3,7 +3,16 @@ import type { ReactNode } from 'react';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
-export type SnapZone = 'left' | 'right' | 'top' | 'bottom';
+export type EscapePolicy = 'fullscreen-first' | 'close' | 'none';
+export type SnapZone =
+  | 'left'
+  | 'right'
+  | 'top'
+  | 'bottom'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right';
 
 export interface Rect {
   left: number;
@@ -21,6 +30,19 @@ export interface Viewport {
   width: number;
   height: number;
 }
+
+/** Absolute px or a percentage string such as `'25%'`. */
+export type PositionValue = number | string;
+
+export interface WindowPositionObject {
+  top?: PositionValue;
+  right?: PositionValue;
+  bottom?: PositionValue;
+  left?: PositionValue;
+}
+
+/** Edge-based placement; percentages are relative to the viewport. */
+export type WindowPosition = 'center' | WindowPositionObject;
 
 export interface WindowLabels {
   minimize: string;
@@ -82,12 +104,24 @@ export interface WindowManagerConfig {
   dock?: boolean;
   /** Dock edge. */
   dockPosition?: DockPosition;
+  /** Hide the dock until the pointer reaches its screen edge. */
+  dockAutoHide?: boolean;
+  /** Delay before auto-hiding, 0–2000 ms. */
+  dockAutoHideDelay?: number;
+  /** Let dock items wrap when there are many windows. */
+  dockWrap?: boolean;
+  /** Only list minimized windows in the dock. */
+  dockOnlyMinimized?: boolean;
   /** Enables dragging the dock; called after a drag snaps to an edge. */
   onDockPositionChange?: (position: DockPosition) => void;
   /** Drag a titlebar to a screen edge to snap / split. */
   snap?: boolean;
   /** Distance in px from an edge that triggers snapping (12–160). */
   snapThreshold?: number;
+  /** Allow dragging into a corner to snap to a quarter of the work area. */
+  snapCorners?: boolean;
+  /** Show the translucent snap preview while dragging. */
+  snapPreview?: boolean;
   /** Show the fullscreen control. */
   fullscreen?: boolean;
   /** Window open / restore animation in ms (0–600). */
@@ -108,9 +142,15 @@ export interface ResolvedWindowManagerConfig {
   enabled: boolean;
   dock: boolean;
   dockPosition: DockPosition;
+  dockAutoHide: boolean;
+  dockAutoHideDelay: number;
+  dockWrap: boolean;
+  dockOnlyMinimized: boolean;
   onDockPositionChange?: (position: DockPosition) => void;
   snap: boolean;
   snapThreshold: number;
+  snapCorners: boolean;
+  snapPreview: boolean;
   fullscreen: boolean;
   animationMs: number;
   breakpoint: number;
@@ -126,6 +166,8 @@ export interface ManagedWindow {
   minimized: boolean;
   maximized: boolean;
   fullscreen: boolean;
+  /** Hidden windows are not rendered and are not listed in the dock. */
+  hidden?: boolean;
   zIndex: number;
   /** Registration order, used for stable dock ordering. */
   order: number;
@@ -140,6 +182,7 @@ export interface WindowState {
   minimized: boolean;
   maximized: boolean;
   fullscreen: boolean;
+  hidden: boolean;
   snapped: boolean;
   zIndex: number;
 }
@@ -147,17 +190,21 @@ export interface WindowState {
 /**
  * Imperative handle exposed through the `ref` prop of `<Window>`.
  *
- * The methods are no-ops when the window manager is disabled (`enabled: false`)
- * or when the window is rendered in the narrow-screen fallback, except for
- * `close()` and `getState()`.
+ * The window-management methods are no-ops when the window manager is disabled
+ * (`enabled: false`) or when the window is rendered in the narrow-screen
+ * fallback. `close()`, `show()`, `hide()` and `getState()` always work.
  */
 export interface WindowHandle {
   /** Raise the window above its siblings. */
   focus(): void;
   /** Minimize the window into the dock. */
   minimize(): void;
-  /** Leave minimized / maximized / fullscreen / snapped state. */
+  /** Leave minimized / maximized / fullscreen / hidden / snapped state. */
   restore(): void;
+  /** Show a hidden window (and raise it if the manager is active). */
+  show(): void;
+  /** Hide the window without minimizing it; hidden windows are not listed in the dock. */
+  hide(): void;
   /** Enter the maximized state. */
   maximize(): void;
   /** Toggle the fullscreen state (respects the `fullscreen` config switch). */
@@ -172,22 +219,89 @@ export interface WindowHandle {
   getState(): WindowState;
 }
 
+/** Per-window UI affordance switches. All default to enabled. */
+export interface WindowControls {
+  minimize?: boolean;
+  maximize?: boolean;
+  fullscreen?: boolean;
+  close?: boolean;
+  move?: boolean;
+  resize?: boolean;
+}
+
 export interface WindowProps {
   title: string;
   children: ReactNode;
+  /** Called when the close button or `closeOnEscape` requests a close. */
   onClose?: () => void;
+  /** Return false (or resolve false) to cancel a close request; `true` / `undefined` allows it. */
+  onBeforeClose?: () => boolean | void | Promise<boolean>;
+  /** Called when this window becomes the top-most visible window. */
+  onFocus?: () => void;
+  /** Called when another window takes focus, or this window is minimized / disabled. */
+  onBlur?: () => void;
+  /** Called with the next rect while the user or API moves the window. */
+  onMove?: (rect: Rect) => void;
+  /** Called with the next rect while the user or API resizes the window. */
+  onResize?: (rect: Rect) => void;
+  /** Called when the window enters the minimized state. */
+  onMinimize?: () => void;
+  /** Called when the window enters the maximized state. */
+  onMaximize?: () => void;
+  /** Called when the window enters the fullscreen state. */
+  onFullscreen?: () => void;
+  /** Called when the window leaves minimized / maximized / fullscreen / hidden. */
+  onRestore?: () => void;
+  /** Start minimized (visible in the dock, not on the workspace). */
+  defaultMinimized?: boolean;
+  /** Start maximized. */
+  defaultMaximized?: boolean;
+  /** Start fullscreen. */
+  defaultFullscreen?: boolean;
+  /** Start hidden (not rendered and not listed in the dock). */
+  defaultHidden?: boolean;
+  /** Per-window control switches. */
+  controls?: WindowControls;
+  /** Convenience aliases for `controls.minimize` etc. */
+  noMin?: boolean;
+  noMax?: boolean;
+  noFull?: boolean;
+  noClose?: boolean;
+  noMove?: boolean;
   /** Stable id, also used for rect persistence. */
   id?: string;
   storageKey?: string;
   defaultRect?: Partial<Rect>;
+  /** Edge / percentage / center placement; ignored when stored geometry exists. */
+  defaultPosition?: WindowPosition;
   defaultWidth?: number;
   defaultHeight?: number;
   minWidth?: number;
   minHeight?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  /** Size the window to its content after mount and when content resizes. */
+  autosize?: boolean;
   resizable?: boolean;
   className?: string;
   bodyClassName?: string;
   footer?: ReactNode;
+  /** Render this URL in an iframe instead of `children`. */
+  url?: string;
+  /** Called when the iframe finishes loading. */
+  onLoad?: () => void;
+  /** Portal the window into this element; defaults to `document.body`. */
+  mount?: HTMLElement | null;
   /** Close on Escape in addition to exiting fullscreen. */
   closeOnEscape?: boolean;
+  /** Move focus into the window on mount and return it on unmount. Defaults to true. */
+  autoFocus?: boolean;
+  /** Cycle Tab focus inside the window and mark it as modal. */
+  focusTrap?: boolean;
+  /** Arrow keys move the window; Shift + arrows resize it. */
+  keyboardMoveResize?: boolean;
+  /** Pixel step for keyboard move / resize (1–100). */
+  keyboardStep?: number;
+  /** Escape behaviour. Defaults to exiting fullscreen first, then `closeOnEscape`. */
+  escapePolicy?: EscapePolicy;
 }
