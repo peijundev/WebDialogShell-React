@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import 'webdialogshell-react/styles.css';
+import '@peijundev/libwebdialogshell-react/styles.css';
 
 export const metadata = {
-  title: 'webdialogshell-react Next.js example',
+  title: '@peijundev/libwebdialogshell-react Next.js example',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

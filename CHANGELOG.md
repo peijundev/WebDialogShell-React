@@ -21,6 +21,7 @@
 - Add V8 coverage thresholds, regression tests, and a GitHub Actions CI workflow
 - Add WebStorm run/debug configurations, a fixed Vite dev/preview URL, demo source maps, and `test:watch` / `test:debug` scripts
 - Harden the publish surface (`exports`, `files`, peer deps, `verify` / `prepublishOnly`) and add bilingual README + development guides
+- Rename the package to `@peijundev/libwebdialogshell-react` and rewrite the docs as product/library documentation
 
 ## 0.1.0
 

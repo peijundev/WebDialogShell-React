@@ -2,15 +2,16 @@
 
 [English](DEVELOPMENT.md) · **简体中文** · [README](../README.zh-CN.md)
 
-本指南面向把 `webdialogshell-react` 作为可复用库继续维护的开发者。
+本指南面向把 `@peijundev/libwebdialogshell-react` 作为可复用库继续维护的开发者。
 
-## 使命与约束
+## 设计原则
 
-- 在行为层面复刻 WinBox，但必须用 React 实现；不引入 WinBox 或第三方窗口管理库，不复制 WinBox 源码。
 - 使用 React 惯用方式：state / context / hooks / React 渲染 DOM。
+- 不引入第三方窗口管理运行时依赖，也不做 OS 级窗口兼容层。
 - 不得随意破坏 `src/index.ts` 的公开 API；破坏性改动必须升 major 并在 CHANGELOG 写迁移说明。
 - 新能力必须可配置、有默认值与边界，并同时补测试、Demo 与文档。
 - 首屏 SSR 安全：render 期间不得访问 `window`、`document`、`localStorage`、`matchMedia`。
+- 保持主题中立：预设为可选项，宿主 CSS 变量始终是最终覆盖点。
 
 ## 目录
 
@@ -189,4 +190,4 @@ WebStorm 运行配置在 `.idea/runConfigurations`；Vite dev URL 固定为 `127
 - 每个 Provider 一个注册表；窗口不能跨 Provider 移动。
 - 多显示器 / 跨窗口拖拽不在范围内。
 - iframe sandbox 与跨域策略由宿主应用负责。
-- 不引入第三方窗口管理库，不复制 WinBox 源码。
+- 不引入第三方窗口管理库，也不使用 OS 级窗口 API。

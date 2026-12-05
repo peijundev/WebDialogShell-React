@@ -1,5 +1,5 @@
 {
-  "name": "webdialogshell-react-next-example",
+  "name": "@peijundev/libwebdialogshell-react-next-example",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,6 +9,6 @@
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "webdialogshell-react": "^0.1.0"
+    "@peijundev/libwebdialogshell-react": "^0.1.0"
   }
 }

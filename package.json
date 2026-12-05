@@ -1,5 +1,5 @@
 {
-  "name": "webdialogshell-react",
+  "name": "@peijundev/libwebdialogshell-react",
   "version": "0.1.0",
   "description": "A reusable React window manager: draggable/resizable windows, dock, snapping, themes, accessibility, SSR and imperative APIs.",
   "license": "MIT",
@@ -63,6 +63,9 @@
   "peerDependencies": {
     "react": ">=18",
     "react-dom": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "allowScripts": {
     "fsevents": true

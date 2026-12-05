@@ -1,12 +1,51 @@
-# webdialogshell-react
+# @peijundev/libwebdialogshell-react
 
 [English](README.md) · **简体中文** · [开发指南](docs/DEVELOPMENT.zh-CN.md) · [Development guide](docs/DEVELOPMENT.md)
 
-一个可复用的 React 桌面式窗口管理器。窗口支持拖动、八方向缩放、最小化到 Dock、最大化、全屏、边缘 / 四角吸附分屏；Dock 可在底部、左侧、右侧之间拖动换边。
+## 引言
 
-基于 React state、Pointer Events 与 CSS 实现，不引入 WinBox 或任何第三方窗口管理库。
+这个库来自我另一个项目，也就是peijundev/ScreenScoreBoardWeb，之前的项目为大半人工代码+AI注释和CI，但是我发现原先写的窗口管理器值得拆出，所以诞生了这个项目
 
-> **复刻目标**：[WinBox](https://github.com/nextapps-de/winbox) 的公开行为，用 React 重新实现；不复制其源码，也不将其作为依赖。
+一个可复用的 React 桌面式窗口管理器，适用于对话框、工作台和多窗口界面。窗口支持拖动、八方向缩放、最小化到 Dock、最大化、全屏、边缘 / 四角吸附分屏；Dock 可在底部、左侧、右侧之间拖动换边。
+
+基于 React state、Pointer Events 与 CSS 实现，不依赖任何第三方窗口管理库，也不提供 OS 级窗口或 DOM 兼容层。
+
+## 为什么使用它
+
+- 直接可用的 React 组件：`WindowManagerProvider`、`Window`、`Dock`。
+- 指针、键盘和命令式 API 共享同一套窗口状态。
+- Dock、吸附、尺寸和持久化均可配置。
+- 内置主题预设，配套窗口装饰、Dock 表面与右键菜单。
+- SSR 安全首屏、可访问焦点处理、可选焦点圈定。
+- 导出纯几何函数，便于宿主实现自定义布局。
+
+## 公开导出
+
+```ts
+import {
+  Window,
+  Dock,
+  WindowManagerProvider,
+  createWindowStore,
+  useManagedWindows,
+  useWindowManagerConfig,
+  useWindowStore,
+  DEFAULT_LABELS,
+  ZH_CN_LABELS,
+  workArea,
+  maximizedRect,
+  snapRect,
+  snapZoneFor,
+  nearestDockPosition,
+  clampRect,
+  positionRect,
+  autosizedRect,
+  DOCK_BOTTOM_SIZE,
+  DOCK_SIDE_SIZE,
+} from '@peijundev/libwebdialogshell-react';
+```
+
+`WindowProps`、`WindowManagerConfig`、`WindowHandle`、`WindowState`、`WindowPosition`、`WindowIcon`、`ThemePreset`、`DockStyle`、`SnapZone` 等类型也从同一入口导出。
 
 ## 功能
 
@@ -38,19 +77,19 @@
 ## 安装
 
 ```bash
-npm install webdialogshell-react
+npm install @peijundev/libwebdialogshell-react
 ```
 
 ```tsx
-import { Dock, Window, WindowManagerProvider } from 'webdialogshell-react';
-import 'webdialogshell-react/styles.css';
+import { Dock, Window, WindowManagerProvider } from '@peijundev/libwebdialogshell-react';
+import '@peijundev/libwebdialogshell-react/styles.css';
 ```
 
 ## 使用
 
 ```tsx
 import { useState } from 'react';
-import { Dock, Window, WindowManagerProvider, ZH_CN_LABELS } from 'webdialogshell-react';
+import { Dock, Window, WindowManagerProvider, ZH_CN_LABELS } from '@peijundev/libwebdialogshell-react';
 
 export function App() {
   const [open, setOpen] = useState(true);
@@ -92,7 +131,7 @@ export function App() {
 
 ```tsx
 import { useRef } from 'react';
-import { Window, type WindowHandle } from 'webdialogshell-react';
+import { Window, type WindowHandle } from '@peijundev/libwebdialogshell-react';
 
 const windowRef = useRef<WindowHandle>(null);
 
@@ -204,7 +243,7 @@ const state = windowRef.current?.getState();
 
 ### 样式与 token
 
-只需引入一次 `webdialogshell-react/styles.css`。所有类名以 `wm-*` 命名。可在 `.wm-root` 或 `.wm-root[data-wm-theme='dark']` 覆盖 token：
+只需引入一次 `@peijundev/libwebdialogshell-react/styles.css`。所有类名以 `wm-*` 命名。可在 `.wm-root` 或 `.wm-root[data-wm-theme='dark']` 覆盖 token：
 
 ```css
 .wm-root {

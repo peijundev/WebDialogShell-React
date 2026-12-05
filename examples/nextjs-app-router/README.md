@@ -5,7 +5,7 @@ This example shows the minimum integration for the App Router.
 1. Install the package in a Next.js project:
 
    ```bash
-   npm install webdialogshell-react
+   npm install @peijundev/libwebdialogshell-react
    ```
 
 2. Keep the interactive window tree in a client component (`'use client'`).
@@ -20,7 +20,7 @@ This example shows the minimum integration for the App Router.
 'use client';
 
 import { useState } from 'react';
-import { Dock, Window, WindowManagerProvider } from 'webdialogshell-react';
+import { Dock, Window, WindowManagerProvider } from '@peijundev/libwebdialogshell-react';
 
 export default function Page() {
   const [open, setOpen] = useState(true);
@@ -44,5 +44,5 @@ export default function Page() {
 ```
 
 The example does not pin a React or Next.js version; use the versions required
-by your application. `webdialogshell-react` only has React / React DOM peer
+by your application. `@peijundev/libwebdialogshell-react` only has React / React DOM peer
 dependencies.

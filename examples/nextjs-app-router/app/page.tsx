@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Dock, Window, WindowManagerProvider } from 'webdialogshell-react';
+import { Dock, Window, WindowManagerProvider } from '@peijundev/libwebdialogshell-react';
 
 export default function Page() {
   const [open, setOpen] = useState(true);

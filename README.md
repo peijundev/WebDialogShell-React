@@ -1,12 +1,47 @@
-# webdialogshell-react
+# @peijundev/libwebdialogshell-react
 
 **English** · [简体中文](README.zh-CN.md) · [Development guide](docs/DEVELOPMENT.md) · [开发指南](docs/DEVELOPMENT.zh-CN.md)
 
-A reusable React window manager for desktop-style dialogs. Windows can be dragged, resized, minimized to a dock, maximized, put fullscreen, and snapped to screen edges or corners for split view. The dock itself can be dragged between the bottom, left and right edges.
+A reusable React window manager for desktop-style dialogs and workspaces. Windows can be dragged, resized, minimized to a dock, maximized, put fullscreen, and snapped to screen edges or corners for split view. The dock itself can be dragged between the bottom, left and right edges.
 
-Built with React state, Pointer Events and CSS. No third-party window library.
+The library is built with React state, Pointer Events and CSS. It has no third-party window manager dependency, no OS integration and no DOM API compatibility layer.
 
-> **Replication target:** the public behaviour of [WinBox](https://github.com/nextapps-de/winbox), reimplemented in React without copying its source or adding it as a dependency.
+## Why use it
+
+- Drop-in React components: `WindowManagerProvider`, `Window`, `Dock`.
+- Full pointer, keyboard and imperative control over the same window state.
+- Configurable dock, snapping, sizing and persistence.
+- Built-in theme presets with matching window decoration, dock surface and context menus.
+- SSR-safe first render, accessible focus handling and optional focus trapping.
+- Pure geometry helpers exported for host-specific layouts.
+
+## Public exports
+
+```ts
+import {
+  Window,
+  Dock,
+  WindowManagerProvider,
+  createWindowStore,
+  useManagedWindows,
+  useWindowManagerConfig,
+  useWindowStore,
+  DEFAULT_LABELS,
+  ZH_CN_LABELS,
+  workArea,
+  maximizedRect,
+  snapRect,
+  snapZoneFor,
+  nearestDockPosition,
+  clampRect,
+  positionRect,
+  autosizedRect,
+  DOCK_BOTTOM_SIZE,
+  DOCK_SIDE_SIZE,
+} from '@peijundev/libwebdialogshell-react';
+```
+
+Types such as `WindowProps`, `WindowManagerConfig`, `WindowHandle`, `WindowState`, `WindowPosition`, `WindowIcon`, `ThemePreset`, `DockStyle` and `SnapZone` are exported from the same entry point.
 
 ## Features
 
@@ -37,19 +72,19 @@ Built with React state, Pointer Events and CSS. No third-party window library.
 ## Install
 
 ```bash
-npm install webdialogshell-react
+npm install @peijundev/libwebdialogshell-react
 ```
 
 ```tsx
-import { Dock, Window, WindowManagerProvider } from 'webdialogshell-react';
-import 'webdialogshell-react/styles.css';
+import { Dock, Window, WindowManagerProvider } from '@peijundev/libwebdialogshell-react';
+import '@peijundev/libwebdialogshell-react/styles.css';
 ```
 
 ## Usage
 
 ```tsx
 import { useState } from 'react';
-import { Dock, Window, WindowManagerProvider, ZH_CN_LABELS } from 'webdialogshell-react';
+import { Dock, Window, WindowManagerProvider, ZH_CN_LABELS } from '@peijundev/libwebdialogshell-react';
 
 export function App() {
   const [open, setOpen] = useState(true);
@@ -90,7 +125,7 @@ export function App() {
 
 ```tsx
 import { useRef } from 'react';
-import { Window, type WindowHandle } from 'webdialogshell-react';
+import { Window, type WindowHandle } from '@peijundev/libwebdialogshell-react';
 
 const windowRef = useRef<WindowHandle>(null);
 
@@ -202,7 +237,7 @@ Renders nothing when there are no listed windows, the dock is disabled, or a vis
 
 ### Styles
 
-Import `webdialogshell-react/styles.css` once. All classes are namespaced `wm-*`. Override tokens on `.wm-root` (or `[data-wm-theme='dark']`):
+Import `@peijundev/libwebdialogshell-react/styles.css` once. All classes are namespaced `wm-*`. Override tokens on `.wm-root` (or `[data-wm-theme='dark']`):
 
 ```css
 .wm-root {

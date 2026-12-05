@@ -172,7 +172,7 @@ export default function DemoApp(): React.JSX.Element {
     >
       <div className="demo-shell">
         <header className="demo-topbar">
-          <strong>webdialogshell-react</strong>
+          <strong>@peijundev/libwebdialogshell-react</strong>
           {WINDOWS.map((item) => (
             <button
               key={item.id}

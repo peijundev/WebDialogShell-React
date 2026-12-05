@@ -2,15 +2,16 @@
 
 **English** · [简体中文](DEVELOPMENT.zh-CN.md) · [README](../README.md)
 
-This guide is for maintainers extending `webdialogshell-react` as a reusable library.
+This guide is for maintainers extending `@peijundev/libwebdialogshell-react` as a reusable library.
 
-## Mission and constraints
+## Design principles
 
-- Reimplement the public behaviour of WinBox in React; do not copy WinBox source or add it as a dependency.
-- Keep the library React-idiomatic: React state, context, hooks and rendered DOM.
+- Keep the implementation React-native: React state, context, hooks and rendered DOM.
+- Do not add a third-party window manager runtime dependency or an OS-window compatibility layer.
 - Never break the public surface exported from `src/index.ts` without a semver major bump and migration notes.
 - New user-facing capabilities must be configurable, have defaults and bounds, and ship with tests, Demo coverage and documentation.
 - The first render must be SSR-safe: no `window`, `document`, `localStorage` or `matchMedia` access during render.
+- Keep the library theme-neutral: presets are opt-in and host CSS variables remain the final override point.
 
 ## Repository map
 
@@ -189,4 +190,4 @@ WebStorm run configurations live in `.idea/runConfigurations`; the Vite dev URL 
 - One registry per provider; windows cannot move between providers.
 - Multi-monitor / cross-window dragging is out of scope.
 - iframe sandboxing and cross-origin policy belong to the host app.
-- No third-party window manager dependency and no WinBox source copying.
+- No third-party window manager dependency and no OS-level window APIs.
