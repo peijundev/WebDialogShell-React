@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -6,8 +7,10 @@ import {
   type ReactElement,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import ContextMenu, { type ContextMenuItem } from './ContextMenu.js';
 import { getViewport, useManagedWindows, useWindowManagerConfig } from './store.js';
 import { nearestDockPosition } from './snap.js';
+import { renderDockIcon } from './icon.js';
 import type { DockPosition } from './types.js';
 
 /**
@@ -20,7 +23,11 @@ export default function Dock(): ReactElement | null {
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [revealed, setRevealed] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(
+    null,
+  );
   const hideTimerRef = useRef<number | null>(null);
+  const closeContextMenu = useCallback((): void => setContextMenu(null), []);
 
   useEffect(
     () => () => {
@@ -80,6 +87,7 @@ export default function Dock(): ReactElement | null {
     : null;
 
   function startDrag(event: ReactPointerEvent<HTMLButtonElement>): void {
+    if (event.button !== 0) return;
     if (!config.onDockPositionChange) return;
     revealDock();
     event.preventDefault();
@@ -98,6 +106,44 @@ export default function Dock(): ReactElement | null {
     left: 'wm-dock-left',
     right: 'wm-dock-right',
   };
+
+  const menuWindow = contextMenu
+    ? listedWindows.find((item) => item.id === contextMenu.id)
+    : undefined;
+  const menuItems: ContextMenuItem[] = [];
+  if (menuWindow) {
+    if (menuWindow.minimized) {
+      menuItems.push({
+        id: 'restore',
+        label: config.labels.menuRestore ?? config.labels.restore,
+        action: menuWindow.restore,
+      });
+    } else {
+      menuItems.push({
+        id: 'minimize',
+        label: config.labels.menuMinimize ?? config.labels.minimize,
+        action: menuWindow.minimize,
+      });
+    }
+    if (menuWindow.toggleMaximize && !menuWindow.minimized) {
+      menuItems.push({
+        id: 'maximize',
+        label: menuWindow.maximized
+          ? (config.labels.menuRestore ?? config.labels.restore)
+          : (config.labels.menuMaximize ?? config.labels.maximize),
+        action: menuWindow.toggleMaximize,
+      });
+    }
+    if (menuWindow.close) {
+      menuItems.push({
+        id: 'close',
+        label: config.labels.menuClose ?? config.labels.close,
+        action: menuWindow.close,
+        danger: true,
+        separatorBefore: true,
+      });
+    }
+  }
 
   return (
     <>
@@ -119,6 +165,8 @@ export default function Dock(): ReactElement | null {
           config.dockOnlyMinimized ? 'wm-dock-only-minimized' : '',
         ].filter(Boolean).join(' ')}
         style={style}
+        data-wm-dock-style={config.dockStyle}
+        data-wm-dock-display={config.dockItemDisplay}
         role="toolbar"
         aria-label={config.labels.dock}
         onPointerEnter={revealDock}
@@ -139,6 +187,7 @@ export default function Dock(): ReactElement | null {
         <button
           key={item.id}
           type="button"
+          data-wm-dock-item={item.id}
           className={[
             'wm-dock-item',
             item.minimized ? 'wm-dock-item-minimized' : '',
@@ -150,10 +199,23 @@ export default function Dock(): ReactElement | null {
             if (item.minimized) item.restore();
             else item.focus();
           }}
+          onContextMenu={(event) => {
+            if (!config.contextMenu) return;
+            event.preventDefault();
+            setContextMenu({ id: item.id, x: event.clientX, y: event.clientY });
+          }}
         >
-          <span className="wm-dock-dot" aria-hidden="true" />
-          <span className="wm-dock-title">{item.title}</span>
-          {item.minimized && <span className="wm-dock-state">{config.labels.minimized}</span>}
+          {config.dockItemDisplay !== 'title' && (
+            <span className="wm-dock-icon" aria-hidden="true">
+              {renderDockIcon(item.icon)}
+            </span>
+          )}
+          {config.dockItemDisplay !== 'icon' && (
+            <span className="wm-dock-title">{item.title}</span>
+          )}
+          {config.dockItemDisplay !== 'icon' && item.minimized && (
+            <span className="wm-dock-state">{config.labels.minimized}</span>
+          )}
         </button>
       ))}
       {visible.length > 0 && (
@@ -168,6 +230,15 @@ export default function Dock(): ReactElement | null {
         </button>
       )}
       </div>
+      {contextMenu && menuWindow && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          label={`${config.labels.contextMenu ?? 'Window menu'}: ${menuWindow.title}`}
+          items={menuItems}
+          onClose={closeContextMenu}
+        />
+      )}
     </>
   );
 }

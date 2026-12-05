@@ -3,7 +3,27 @@ import type { ReactNode } from 'react';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
+export type ThemePreset = 'default' | 'macos' | 'material' | 'breeze' | 'adwaita';
+
+/** Image / SVG source for a window icon. */
+export interface WindowIconSource {
+  src: string;
+  alt?: string;
+}
+
+/**
+ * Window icon value:
+ * - a React node (inline SVG, emoji, etc.)
+ * - a URL / data URI string for an image or SVG
+ * - `{ src, alt }` for an explicit image source
+ */
+export type WindowIcon = ReactNode | WindowIconSource;
 export type EscapePolicy = 'fullscreen-first' | 'close' | 'none';
+export type DockStyle = 'plain' | 'glass' | 'tonal' | 'panel';
+export type DockStyleOption = 'auto' | DockStyle;
+export type DockItemDisplay = 'icon' | 'icon-title' | 'title';
+export type MinimizeEffect = 'none' | 'genie' | 'lamp' | 'scale';
+export type MinimizeEffectOption = 'auto' | MinimizeEffect;
 export type SnapZone =
   | 'left'
   | 'right'
@@ -57,6 +77,14 @@ export interface WindowLabels {
   dragDock: string;
   resize: string;
   windowHint: string;
+  /** Context menu labels are optional so existing label objects stay source-compatible. */
+  contextMenu?: string;
+  menuMinimize?: string;
+  menuMaximize?: string;
+  menuRestore?: string;
+  menuFullscreen?: string;
+  menuExitFullscreen?: string;
+  menuClose?: string;
 }
 
 export const DEFAULT_LABELS: WindowLabels = {
@@ -72,6 +100,13 @@ export const DEFAULT_LABELS: WindowLabels = {
   dragDock: 'Drag dock to left / right / bottom',
   resize: 'Drag to resize',
   windowHint: 'Drag to move, double-click to maximize / restore',
+  contextMenu: 'Window menu',
+  menuMinimize: 'Minimize',
+  menuMaximize: 'Maximize',
+  menuRestore: 'Restore',
+  menuFullscreen: 'Fullscreen',
+  menuExitFullscreen: 'Exit fullscreen',
+  menuClose: 'Close',
 };
 
 /** Chinese labels for quick opt-in. */
@@ -88,6 +123,13 @@ export const ZH_CN_LABELS: WindowLabels = {
   dragDock: '拖动 Dock 到左 / 右 / 底部',
   resize: '拖动调整窗口大小',
   windowHint: '拖动标题栏移动；双击最大化 / 还原',
+  contextMenu: '窗口菜单',
+  menuMinimize: '最小化',
+  menuMaximize: '最大化',
+  menuRestore: '还原',
+  menuFullscreen: '全屏',
+  menuExitFullscreen: '退出全屏',
+  menuClose: '关闭',
 };
 
 /** Minimal storage adapter; defaults to window.localStorage when available. */
@@ -112,6 +154,10 @@ export interface WindowManagerConfig {
   dockWrap?: boolean;
   /** Only list minimized windows in the dock. */
   dockOnlyMinimized?: boolean;
+  /** Dock surface style; `auto` follows `themePreset`. */
+  dockStyle?: DockStyleOption;
+  /** Dock item content: icon only, icon + title, or title only. */
+  dockItemDisplay?: DockItemDisplay;
   /** Enables dragging the dock; called after a drag snaps to an edge. */
   onDockPositionChange?: (position: DockPosition) => void;
   /** Drag a titlebar to a screen edge to snap / split. */
@@ -124,12 +170,20 @@ export interface WindowManagerConfig {
   snapPreview?: boolean;
   /** Show the fullscreen control. */
   fullscreen?: boolean;
-  /** Window open / restore animation in ms (0–600). */
+  /** Window open / restore / minimize animation in ms (0–600). */
   animationMs?: number;
   /** Viewport width at or below which windows render full-screen without WM. */
   breakpoint?: number;
   /** Theme for built-in chrome. */
   theme?: ThemeMode;
+  /** Built-in theme preset. */
+  themePreset?: ThemePreset;
+  /** Enable the Material ripple when `themePreset` is `material`. */
+  ripple?: boolean;
+  /** Enable the titlebar / dock context menus. */
+  contextMenu?: boolean;
+  /** Minimize animation; `auto` follows `themePreset` (macOS genie, Breeze lamp, Material scale). */
+  minimizeEffect?: MinimizeEffectOption;
   /** Override any built-in label. */
   labels?: Partial<WindowLabels>;
   /** Persist window rects. Pass null to disable persistence. */
@@ -146,6 +200,8 @@ export interface ResolvedWindowManagerConfig {
   dockAutoHideDelay: number;
   dockWrap: boolean;
   dockOnlyMinimized: boolean;
+  dockStyle: DockStyle;
+  dockItemDisplay: DockItemDisplay;
   onDockPositionChange?: (position: DockPosition) => void;
   snap: boolean;
   snapThreshold: number;
@@ -155,6 +211,10 @@ export interface ResolvedWindowManagerConfig {
   animationMs: number;
   breakpoint: number;
   theme: ThemeMode;
+  themePreset: ThemePreset;
+  ripple: boolean;
+  contextMenu: boolean;
+  minimizeEffect: MinimizeEffect;
   labels: WindowLabels;
   storage: WindowStorage | null;
   zIndexBase: number;
@@ -168,12 +228,20 @@ export interface ManagedWindow {
   fullscreen: boolean;
   /** Hidden windows are not rendered and are not listed in the dock. */
   hidden?: boolean;
+  /** Optional dock icon: React node, image / SVG URL, or `{ src, alt }`. */
+  icon?: WindowIcon;
   zIndex: number;
   /** Registration order, used for stable dock ordering. */
   order: number;
   minimize: () => void;
   restore: () => void;
   focus: () => void;
+  /** Toggle maximized; used by dock context menus. */
+  toggleMaximize?: () => void;
+  /** Toggle fullscreen; used by dock context menus. */
+  toggleFullscreen?: () => void;
+  /** Request close through the same guard as the titlebar button. */
+  close?: () => void;
 }
 
 /** Snapshot returned by `WindowHandle.getState()`. */
@@ -232,6 +300,8 @@ export interface WindowControls {
 export interface WindowProps {
   title: string;
   children: ReactNode;
+  /** Optional dock icon: React node (inline SVG / emoji), image URL, or `{ src, alt }`. */
+  icon?: WindowIcon;
   /** Called when the close button or `closeOnEscape` requests a close. */
   onClose?: () => void;
   /** Return false (or resolve false) to cancel a close request; `true` / `undefined` allows it. */

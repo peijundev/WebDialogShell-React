@@ -9,9 +9,12 @@ import {
   useState,
   type ReactElement,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import ContextMenu, { type ContextMenuItem } from './ContextMenu.js';
+import { renderWindowIconContent } from './icon.js';
 import {
   getViewport,
   useManagedWindows,
@@ -114,6 +117,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   {
     title,
     children,
+    icon,
     onClose,
     onBeforeClose,
     onFocus,
@@ -225,6 +229,8 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   const [snapped, setSnapped] = useState(false);
   const [snapPreview, setSnapPreview] = useState<SnapZone | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [minimizing, setMinimizing] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   // Deterministic first render for SSR; the focus effect assigns real order.
   const [zIndex, setZIndex] = useState(config.zIndexBase);
@@ -239,6 +245,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   const pendingRef = useRef<Rect | null>(null);
   const hydratedStorageRef = useRef<WindowStorage | null | undefined>(undefined);
   const closingRef = useRef(false);
+  const minimizingRef = useRef(false);
   const windowRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -394,8 +401,112 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   }, []);
 
   const minimizeWindow = useCallback((): void => {
-    setMinimized(true);
-  }, []);
+    if (minimizingRef.current) return;
+    const section = windowRef.current;
+    const reduceMotion =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        : false;
+    if (
+      !managed ||
+      config.minimizeEffect === 'none' ||
+      config.animationMs <= 0 ||
+      reduceMotion ||
+      !section ||
+      typeof section.animate !== 'function'
+    ) {
+      setMinimized(true);
+      return;
+    }
+
+    const target = Array.from(document.querySelectorAll<HTMLElement>('[data-wm-dock-item]')).find(
+      (element) => element.dataset.wmDockItem === windowId,
+    );
+    const viewport = getViewport();
+    const from = section.getBoundingClientRect();
+    const targetRect = target?.getBoundingClientRect();
+    const to =
+      targetRect && targetRect.width > 0
+        ? targetRect
+        : config.dockPosition === 'left'
+          ? { left: 8, top: viewport.height / 2 - 24, width: 48, height: 48 }
+          : config.dockPosition === 'right'
+            ? { left: viewport.width - 56, top: viewport.height / 2 - 24, width: 48, height: 48 }
+            : { left: viewport.width / 2 - 24, top: viewport.height - 64, width: 48, height: 56 };
+
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+    const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    const sx = Math.max(0.04, to.width / Math.max(1, from.width));
+    const sy = Math.max(0.04, to.height / Math.max(1, from.height));
+
+    const keyframes: Keyframe[] =
+      config.minimizeEffect === 'genie'
+        ? [
+            { transform: 'translate(0, 0) scale(1, 1)', opacity: 1, filter: 'blur(0px)' },
+            {
+              transform: `translate(${dx * 0.25}px, ${dy * 0.1}px) scale(0.9, 0.98) skewX(${dx >= 0 ? -5 : 5}deg)`,
+              opacity: 0.92,
+              offset: 0.3,
+            },
+            {
+              transform: `translate(${dx * 0.75}px, ${dy * 0.45}px) scale(${Math.max(0.25, sx * 2)}, ${Math.max(0.35, sy * 2)}) skewX(${dx >= 0 ? -14 : 14}deg)`,
+              opacity: 0.45,
+              offset: 0.72,
+            },
+            {
+              transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+              opacity: 0,
+              filter: 'blur(1px)',
+            },
+          ]
+        : config.minimizeEffect === 'lamp'
+          ? [
+              { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
+              {
+                transform: `translate(${dx * 0.18}px, ${dy * 0.35}px) scale(0.76, 0.86)`,
+                opacity: 0.9,
+                offset: 0.4,
+              },
+              {
+                transform: `translate(${dx * 0.7}px, ${dy * 0.8}px) scale(0.18, 0.42)`,
+                opacity: 0.4,
+                offset: 0.75,
+              },
+              {
+                transform: `translate(${dx}px, ${dy}px) scale(0.04, 0.12)`,
+                opacity: 0,
+              },
+            ]
+          : [
+              { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+              {
+                transform: `translate(${dx * 0.4}px, ${dy * 0.4}px) scale(0.7)`,
+                opacity: 0.6,
+                offset: 0.55,
+              },
+              {
+                transform: `translate(${dx}px, ${dy}px) scale(${Math.max(0.1, sx)})`,
+                opacity: 0,
+              },
+            ];
+
+    minimizingRef.current = true;
+    setMinimizing(true);
+    const animation = section.animate(keyframes, {
+      duration: config.animationMs,
+      easing:
+        config.minimizeEffect === 'lamp'
+          ? 'cubic-bezier(0.3, 0.7, 0.2, 1)'
+          : 'cubic-bezier(0.4, 0, 0.2, 1)',
+      fill: 'forwards',
+    });
+    const finish = (): void => {
+      minimizingRef.current = false;
+      setMinimizing(false);
+      setMinimized(true);
+    };
+    animation.finished.then(finish).catch(finish);
+  }, [managed, config.minimizeEffect, config.animationMs, config.dockPosition, windowId]);
 
   const restoreWindow = useCallback((): void => {
     setMinimized(false);
@@ -494,6 +605,18 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       });
   }, [onBeforeClose, onClose]);
 
+  const toggleMaximizeForMenu = useCallback((): void => {
+    if (!managed || narrow || fullscreen || !canMaximize) return;
+    toggleMaximize();
+  }, [managed, narrow, fullscreen, canMaximize, toggleMaximize]);
+
+  const toggleFullscreenForMenu = useCallback((): void => {
+    if (!managed || !canFullscreen) return;
+    toggleFullscreen();
+  }, [managed, canFullscreen, toggleFullscreen]);
+
+  const closeContextMenu = useCallback((): void => setContextMenu(null), []);
+
   useEffect(() => {
     if (escapePolicy === 'none') return undefined;
     function onKey(event: KeyboardEvent): void {
@@ -528,10 +651,14 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       maximized,
       fullscreen,
       hidden,
+      icon,
       zIndex,
       minimize: minimizeWindow,
       restore: restoreWindow,
       focus: bringToFront,
+      toggleMaximize: toggleMaximizeForMenu,
+      toggleFullscreen: toggleFullscreenForMenu,
+      close: requestClose,
     });
     return () => store.unregister(windowId);
   }, [
@@ -543,10 +670,14 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     maximized,
     fullscreen,
     hidden,
+    icon,
     zIndex,
     minimizeWindow,
     restoreWindow,
     bringToFront,
+    toggleMaximizeForMenu,
+    toggleFullscreenForMenu,
+    requestClose,
   ]);
 
   useEffect(() => {
@@ -728,6 +859,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   }, [narrow, minWidth, minHeight, maxWidth, maxHeight, zoneFor, applySnap]);
 
   function startMove(event: ReactPointerEvent<HTMLElement>): void {
+    if (event.button !== 0) return;
     if (!canMove || narrow || maximized || fullscreen) return;
     if ((event.target as HTMLElement).closest('button')) return;
     bringToFront();
@@ -744,6 +876,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   }
 
   function startResize(event: ReactPointerEvent<HTMLElement>, dir: ResizeDir): void {
+    if (event.button !== 0) return;
     if (!canResize || narrow || maximized || fullscreen) return;
     if (snapped) {
       setSnapped(false);
@@ -924,9 +1057,52 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     }
   }
 
+  function handleTitleContextMenu(event: ReactMouseEvent<HTMLElement>): void {
+    if (!config.contextMenu || !managed) return;
+    event.preventDefault();
+    bringToFront();
+    setContextMenu({ x: event.clientX, y: event.clientY });
+  }
+
   if (hidden || (minimized && managed)) return null;
 
   const previewRect = snapPreview ? snapRectFor(snapPreview) : null;
+  const titleIcon = renderWindowIconContent(icon);
+  const contextItems: ContextMenuItem[] = [];
+  if (canMinimize) {
+    contextItems.push({
+      id: 'minimize',
+      label: config.labels.menuMinimize ?? 'Minimize',
+      action: minimizeWindow,
+    });
+  }
+  if (canMaximize && !fullscreen) {
+    contextItems.push({
+      id: 'maximize',
+      label: maximized
+        ? (config.labels.menuRestore ?? 'Restore')
+        : (config.labels.menuMaximize ?? 'Maximize'),
+      action: toggleMaximizeForMenu,
+    });
+  }
+  if (canFullscreen) {
+    contextItems.push({
+      id: 'fullscreen',
+      label: fullscreen
+        ? (config.labels.menuExitFullscreen ?? 'Exit fullscreen')
+        : (config.labels.menuFullscreen ?? 'Fullscreen'),
+      action: toggleFullscreenForMenu,
+    });
+  }
+  if (canClose) {
+    contextItems.push({
+      id: 'close',
+      label: config.labels.menuClose ?? 'Close',
+      action: requestClose,
+      danger: true,
+      separatorBefore: true,
+    });
+  }
   const style = narrow
     ? { zIndex }
     : fullscreen
@@ -936,9 +1112,11 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   const frame = (
       <section
         ref={windowRef}
+        data-wm-window-id={windowId}
         className={[
           'wm-window',
           narrow ? 'wm-narrow' : '',
+          minimizing ? 'wm-minimizing' : '',
           dragging ? 'wm-dragging' : '',
           maximized ? 'wm-maximized' : '',
           snapped ? 'wm-snapped' : '',
@@ -969,9 +1147,17 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
           className={['wm-titlebar', canMove ? '' : 'wm-titlebar-static'].filter(Boolean).join(' ')}
           onPointerDown={startMove}
           onDoubleClick={narrow || !canMaximize ? undefined : toggleMaximize}
+          onContextMenu={handleTitleContextMenu}
           title={narrow ? undefined : config.labels.windowHint}
         >
-          <h2 id={titleId}>{title}</h2>
+          <div className="wm-title-group">
+            {titleIcon && (
+              <span className="wm-title-icon" aria-hidden="true">
+                {titleIcon}
+              </span>
+            )}
+            <h2 id={titleId}>{title}</h2>
+          </div>
           <div className="wm-controls">
             {managed && (
               <>
@@ -1003,6 +1189,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
                   <button
                     className="wm-control"
                     data-wm-control="maximize"
+                    data-wm-state={maximized ? 'restore' : 'maximize'}
                     type="button"
                     title={maximized ? config.labels.restore : config.labels.maximize}
                     aria-label={maximized ? config.labels.restore : config.labels.maximize}
@@ -1047,7 +1234,12 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   );
 
   const themedFrame = portalTarget ? (
-    <div className="wm-root" data-wm-theme={theme} style={{ display: 'contents' }}>
+    <div
+      className="wm-root"
+      data-wm-theme={theme}
+      data-wm-preset={config.themePreset}
+      style={{ display: 'contents' }}
+    >
       {frame}
     </div>
   ) : (
@@ -1057,7 +1249,12 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   const preview =
     config.snapPreview && snapPreview && previewRect && typeof document !== 'undefined'
       ? createPortal(
-          <div className="wm-root" data-wm-theme={theme} style={{ display: 'contents' }}>
+          <div
+            className="wm-root"
+            data-wm-theme={theme}
+            data-wm-preset={config.themePreset}
+            style={{ display: 'contents' }}
+          >
             <div
               className={`wm-snap-preview wm-snap-${snapPreview}`}
               style={{
@@ -1077,6 +1274,15 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     <>
       {portalTarget ? createPortal(themedFrame, portalTarget) : themedFrame}
       {preview}
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          label={config.labels.contextMenu ?? 'Window menu'}
+          items={contextItems}
+          onClose={closeContextMenu}
+        />
+      )}
     </>
   );
 });

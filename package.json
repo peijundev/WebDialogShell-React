@@ -1,7 +1,7 @@
 {
   "name": "webdialogshell-react",
   "version": "0.1.0",
-  "description": "A React window manager: draggable windows, resize, minimize, maximize, fullscreen, edge snapping, split view and a draggable dock.",
+  "description": "A reusable React window manager: draggable/resizable windows, dock, snapping, themes, accessibility, SSR and imperative APIs.",
   "license": "MIT",
   "author": {
     "name": "peijundev"
@@ -22,7 +22,9 @@
   "style": "./dist/styles.css",
   "files": [
     "dist",
+    "docs",
     "README.md",
+    "README.zh-CN.md",
     "CHANGELOG.md",
     "LICENSE"
   ],
@@ -32,11 +34,16 @@
   "keywords": [
     "react",
     "window-manager",
+    "react-window-manager",
     "dialog",
     "dock",
     "snap",
     "split-view",
-    "draggable"
+    "draggable",
+    "resizable",
+    "themes",
+    "typescript",
+    "ssr"
   ],
   "scripts": {
     "dev": "vite",
@@ -49,7 +56,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "test:debug": "vitest run --inspectBrk --no-file-parallelism"
+    "test:debug": "vitest run --inspectBrk --no-file-parallelism",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run build:lib",
+    "prepublishOnly": "npm run verify"
   },
   "peerDependencies": {
     "react": ">=18",

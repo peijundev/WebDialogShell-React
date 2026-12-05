@@ -10,13 +10,19 @@ import {
 } from 'react';
 import {
   DEFAULT_LABELS,
+  type DockStyle,
+  type DockStyleOption,
   type ManagedWindow,
+  type MinimizeEffect,
+  type MinimizeEffectOption,
   type ResolvedTheme,
   type ResolvedWindowManagerConfig,
   type ThemeMode,
+  type ThemePreset,
   type WindowManagerConfig,
   type WindowStorage,
 } from './types.js';
+import { attachMaterialRipple } from './ripple.js';
 
 const EMPTY_WINDOWS: ManagedWindow[] = [];
 
@@ -33,6 +39,25 @@ function browserStorage(): WindowStorage | null {
   }
 }
 
+function resolveDockStyle(option: DockStyleOption | undefined, preset: ThemePreset): DockStyle {
+  if (option && option !== 'auto') return option;
+  if (preset === 'macos' || preset === 'adwaita') return 'glass';
+  if (preset === 'material') return 'tonal';
+  if (preset === 'breeze') return 'panel';
+  return 'plain';
+}
+
+function resolveMinimizeEffect(
+  option: MinimizeEffectOption | undefined,
+  preset: ThemePreset,
+): MinimizeEffect {
+  if (option && option !== 'auto') return option;
+  if (preset === 'macos') return 'genie';
+  if (preset === 'breeze') return 'lamp';
+  if (preset === 'material' || preset === 'adwaita') return 'scale';
+  return 'none';
+}
+
 function resolveConfig(
   input: WindowManagerConfig,
   fallbackStorage: WindowStorage | null,
@@ -40,6 +65,7 @@ function resolveConfig(
   const threshold = Number(input.snapThreshold ?? 48);
   const animation = Number(input.animationMs ?? 160);
   const autoHideDelay = Number(input.dockAutoHideDelay ?? 300);
+  const themePreset = input.themePreset ?? 'default';
   return {
     enabled: input.enabled !== false,
     dock: input.dock !== false,
@@ -50,6 +76,8 @@ function resolveConfig(
       : 300,
     dockWrap: input.dockWrap === true,
     dockOnlyMinimized: input.dockOnlyMinimized === true,
+    dockStyle: resolveDockStyle(input.dockStyle, themePreset),
+    dockItemDisplay: input.dockItemDisplay ?? 'icon-title',
     onDockPositionChange: input.onDockPositionChange,
     snap: input.snap !== false,
     snapThreshold: Number.isFinite(threshold) ? Math.min(160, Math.max(12, threshold)) : 48,
@@ -59,6 +87,10 @@ function resolveConfig(
     animationMs: Number.isFinite(animation) ? Math.min(600, Math.max(0, animation)) : 160,
     breakpoint: Number(input.breakpoint ?? 860) || 860,
     theme: input.theme ?? 'light',
+    themePreset,
+    ripple: input.ripple !== false,
+    contextMenu: input.contextMenu !== false,
+    minimizeEffect: resolveMinimizeEffect(input.minimizeEffect, themePreset),
     labels: { ...DEFAULT_LABELS, ...input.labels },
     storage: input.storage === undefined ? fallbackStorage : input.storage,
     zIndexBase: Number(input.zIndexBase ?? 1000) || 1000,
@@ -146,10 +178,22 @@ export function WindowManagerProvider({
   const [store] = useState(() => createWindowStore(resolved.zIndexBase));
   const theme = useResolvedTheme(resolved.theme);
 
+  useEffect(() => {
+    if (!resolved.ripple || resolved.themePreset !== 'material' || typeof document === 'undefined') {
+      return undefined;
+    }
+    return attachMaterialRipple(document);
+  }, [resolved.ripple, resolved.themePreset]);
+
   return (
     <ConfigContext.Provider value={resolved}>
       <StoreContext.Provider value={store}>
-        <div className="wm-root" data-wm-theme={theme} style={{ display: 'contents' }}>
+        <div
+          className="wm-root"
+          data-wm-theme={theme}
+          data-wm-preset={resolved.themePreset}
+          style={{ display: 'contents' }}
+        >
           {children}
         </div>
       </StoreContext.Provider>

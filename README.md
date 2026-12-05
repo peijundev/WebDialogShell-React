@@ -1,10 +1,12 @@
 # webdialogshell-react
 
-A React window manager for desktop-style dialogs. Windows can be dragged, resized, minimized to a dock, maximized, put fullscreen, and snapped to screen edges for split view. The dock itself can be dragged between the bottom, left and right edges.
+**English** · [简体中文](README.zh-CN.md) · [Development guide](docs/DEVELOPMENT.md) · [开发指南](docs/DEVELOPMENT.zh-CN.md)
+
+A reusable React window manager for desktop-style dialogs. Windows can be dragged, resized, minimized to a dock, maximized, put fullscreen, and snapped to screen edges or corners for split view. The dock itself can be dragged between the bottom, left and right edges.
 
 Built with React state, Pointer Events and CSS. No third-party window library.
 
-> **Replication target:** the public behaviour of [WinBox](https://github.com/nextapps-de/winbox), reimplemented in React without copying its source or adding it as a dependency. See [PARITY.md](PARITY.md) for the feature matrix and roadmap, and [AGENTS.md](AGENTS.md) for contributor/agent constraints.
+> **Replication target:** the public behaviour of [WinBox](https://github.com/nextapps-de/winbox), reimplemented in React without copying its source or adding it as a dependency.
 
 ## Features
 
@@ -18,8 +20,13 @@ Built with React state, Pointer Events and CSS. No third-party window library.
 - `defaultPosition` with px / percentages / center, plus `maxWidth` / `maxHeight`
 - Content autosizing with min / max bounds
 - iframe / URL content, `onLoad`, and a custom portal `mount`
+- Built-in `macos` / `material` / `breeze` / `adwaita` theme presets with matching window decoration
+- macOS Genie, KDE Magic Lamp and Material scale minimize animations
+- Material 3 button ripples
 - Dock with every visible or minimized window: restore, focus, "show desktop"
 - Draggable dock: bottom / left / right, with edge snapping
+- Dock styles: plain / glass / tonal / panel; icon, icon + title or title-only items
+- Themed right-click menus on titlebars and dock items (minimize / maximize / close)
 - Optional dock auto-hide, wrapping, and minimized-only mode
 - Maximized and snapped windows reserve space for the dock
 - Per-window geometry persistence through an injectable storage adapter
@@ -118,6 +125,8 @@ const state = windowRef.current?.getState();
 | `dockAutoHideDelay` | `300` | Hide delay in ms (0–2000). |
 | `dockWrap` | `false` | Let dock items wrap instead of scrolling. |
 | `dockOnlyMinimized` | `false` | List only minimized windows in the dock. |
+| `dockStyle` | `'auto'` | `auto` / `plain` / `glass` / `tonal` / `panel`; `auto` follows `themePreset`. |
+| `dockItemDisplay` | `'icon-title'` | `icon` / `icon-title` / `title`. |
 | `onDockPositionChange` | — | Enables dragging the dock; called after it snaps to an edge. |
 | `snap` | `true` | Enable drag-to-edge snapping. |
 | `snapThreshold` | `48` | Trigger distance in px (12–160). |
@@ -127,6 +136,10 @@ const state = windowRef.current?.getState();
 | `animationMs` | `160` | Open/restore animation, 0–600. |
 | `breakpoint` | `860` | At or below this viewport width windows render full-screen. |
 | `theme` | `'light'` | `light` / `dark` / `system`. |
+| `themePreset` | `'default'` | `default` / `macos` / `material` / `breeze` / `adwaita` token + decoration preset. |
+| `ripple` | `true` | Material 3 ripple on window / dock buttons when the preset is `material`. |
+| `contextMenu` | `true` | Themed titlebar and dock-item context menus. |
+| `minimizeEffect` | `'auto'` | `auto` / `none` / `genie` / `lamp` / `scale`; duration follows `animationMs`. |
 | `labels` | English | Override any UI string; `ZH_CN_LABELS` is exported. |
 | `storage` | `localStorage` | `{ getItem, setItem }` adapter, or `null` to disable persistence. |
 | `zIndexBase` | `1000` | Base z-index for managed windows. |
@@ -136,6 +149,7 @@ const state = windowRef.current?.getState();
 | Prop | Default | Description |
 |---|---|---|
 | `title` | required | Titlebar text and dock label. |
+| `icon` | — | Titlebar + dock icon: React node (inline SVG / emoji), image or SVG URL, or `{ src, alt }`. Dock falls back to a dot. |
 | `ref` | — | `WindowHandle` for `focus` / `minimize` / `restore` / `show` / `hide` / `maximize` / `fullscreen` / `close` / `move` / `resize` / `getState`. |
 | `onClose` | — | Close handler, called after `onBeforeClose` allows the close. |
 | `onBeforeClose` | — | Return `false` (or resolve `false`) to cancel a close request. |
@@ -180,10 +194,11 @@ Event callbacks are notifications only; returning a value does not change window
 - `mount` portals the window after hydration. SSR and the first client render stay inline, so the markup remains deterministic.
 - `onBeforeClose` may return a promise; repeated close requests are ignored while a decision is pending.
 - `controls` / `no*` change UI affordances and pointer interaction. Imperative ref methods remain available.
+- `icon` accepts an inline SVG / emoji React node, an image URL (including `.svg` and `data:image/...`), or an explicit `{ src, alt }` object. It is rendered in both the titlebar and dock with `object-fit: contain`; the dock falls back to a dot when no icon is given.
 
 ### `<Dock />`
 
-Renders nothing when there are no listed windows, the dock is disabled, or a visible window is fullscreen. Hidden windows are not listed. Minimized fullscreen windows keep the dock available so they can be restored. With `dockOnlyMinimized`, only minimized windows are listed; `dockAutoHide` keeps a thin edge trigger visible so the dock can be revealed.
+Renders nothing when there are no listed windows, the dock is disabled, or a visible window is fullscreen. Hidden windows are not listed. Minimized fullscreen windows keep the dock available so they can be restored. With `dockOnlyMinimized`, only minimized windows are listed; `dockAutoHide` keeps a thin edge trigger visible so the dock can be revealed. `dockItemDisplay` controls icon / icon + title / title-only items, and `dockStyle` controls the dock surface. Right-click a dock item for restore / minimize / maximize / close.
 
 ### Styles
 
@@ -199,7 +214,7 @@ Import `webdialogshell-react/styles.css` once. All classes are namespaced `wm-*`
 }
 ```
 
-The full token list is at the top of `src/styles.css`.
+The full token list is at the top of the published `styles.css`.
 
 ## Accessibility
 
@@ -227,7 +242,18 @@ Theme tokens are defined on `.wm-root` and can be overridden there or on `.wm-ro
 
 `--wm-bg`, `--wm-fg`, `--wm-muted`, `--wm-border`, `--wm-titlebar`, `--wm-hover`, `--wm-accent`, `--wm-accent-fg`, `--wm-danger`, `--wm-shadow`, `--wm-radius`, `--wm-radius-large`, `--wm-anim`.
 
-`theme="system"` reacts to `prefers-color-scheme` changes after mount. The Demo includes three sample token + decoration sets (demo-only): macOS Sonoma traffic lights and translucent titlebar, Material 3 tonal app bar with button ripples, and KDE Breeze compact window controls with a blue accent. `@media (prefers-reduced-motion: reduce)` disables the window open animation, dock transition and Material ripple; `animationMs: 0` disables the window animation explicitly.
+`theme="system"` reacts to `prefers-color-scheme` changes after mount.
+
+`themePreset` ships four complete built-in looks (plus `default`):
+
+- `macos`: macOS Sonoma traffic lights, centered title, translucent blurred titlebar and glass dock.
+- `material`: Material 3 tonal app bar, 16px window radius, circular icon buttons, tonal dock and button ripples.
+- `breeze`: KDE Breeze/Plasma 6 colors from BreezeLight / BreezeDark, flat active titlebar, Qt-style line-icon window buttons, square blue-selection menus and a panel dock.
+- `adwaita`: GNOME Adwaita headerbar, centered title, circular right-side controls, 12px window radius and a glass dock.
+
+The macOS, Breeze and Adwaita presets use three-button decorations and hide the separate fullscreen button; fullscreen is still available through `WindowHandle.fullscreen()`. Right-click a titlebar or dock item for the themed action menu.
+
+`minimizeEffect: 'auto'` chooses Genie for macOS, Magic Lamp for Breeze, scale for Material / Adwaita and none for the default preset. The animation duration follows `animationMs`; `prefers-reduced-motion` skips the effect. `dockStyle` can override the dock surface independently, and `dockItemDisplay` switches between icon, icon + title and title-only items. `@media (prefers-reduced-motion: reduce)` also disables the window open animation, dock transition and Material ripple; `animationMs: 0` disables the window animation explicitly.
 
 ## Project structure
 
@@ -238,18 +264,23 @@ src/
   Dock.tsx        dock + drag to edge
   store.tsx       provider, per-provider store, hooks
   snap.ts         pure geometry helpers
+  icon.tsx        titlebar / dock icon rendering
+  ripple.ts       Material 3 ripple controller
   types.ts        public types and labels
-  styles.css      .wm-* styles and theme tokens
-demo/             Vite demo application
+  styles.css      .wm-* styles, theme tokens and presets
+demo/             Vite demo application with the full settings panel
 test/             Vitest + Testing Library tests
 examples/         Next.js App Router example
+docs/             Development guides (English + Chinese)
 .github/          GitHub Actions CI
-PROJECT_RULES.md  project rules (commits, config, SSR, naming, parity)
-AGENTS.md         agent/contributor handoff and constraints
-TODO.ts           execution checklist, indexed by the WebStorm TODO panel
-PARITY.md         WinBox feature matrix and roadmap
-PROMPTS.md        copy-paste prompts for continuing the work
 ```
+
+## Documentation
+
+- [Development guide](./docs/DEVELOPMENT.md) — architecture, public API rules, adding config/themes, testing, packaging.
+- [开发指南](./docs/DEVELOPMENT.zh-CN.md) — 架构、公开 API 规则、新增配置/主题、测试与发布。
+- [Next.js App Router example](./examples/nextjs-app-router)
+- [CHANGELOG](./CHANGELOG.md)
 
 ## Scripts
 

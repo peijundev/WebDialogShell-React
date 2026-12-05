@@ -1,8 +1,9 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="测试 · Vitest" type="JavaScriptTestRunnerVitest" factoryName="Vitest" nameIsGenerated="false">
-    <option name="config" value="$PROJECT_DIR$/vitest.config.ts" />
-    <option name="node-interpreter" value="project" />
-    <option name="working-dir" value="$PROJECT_DIR$" />
+  <configuration default="false" name="测试 · Vitest" type="JavaScriptTestRunnerVitest">
+    <node-interpreter value="project" />
+    <vitest-package value="$PROJECT_DIR$/node_modules/vitest" />
+    <envs />
+    <scope-kind value="ALL" />
     <method v="2" />
   </configuration>
 </component>

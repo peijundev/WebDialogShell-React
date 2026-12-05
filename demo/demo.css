@@ -14,351 +14,6 @@ body {
   background: #e9ebee;
 }
 
-/* Demo-only sample themes; the library itself only ships the token contract. */
-
-/* ---------- macOS Sonoma ---------- */
-html[data-wm-demo-theme='macos'] .wm-root {
-  --wm-bg: #f5f5f7;
-  --wm-fg: #1d1d1f;
-  --wm-muted: #6e6e73;
-  --wm-border: rgba(0, 0, 0, 0.16);
-  --wm-titlebar: #ececee;
-  --wm-hover: rgba(0, 0, 0, 0.05);
-  --wm-accent: #007aff;
-  --wm-accent-fg: #ffffff;
-  --wm-danger: #ff3b30;
-  --wm-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.24),
-    0 0 0 0.5px rgba(0, 0, 0, 0.08);
-  --wm-radius: 12px;
-  --wm-radius-large: 18px;
-}
-
-html[data-wm-demo-theme='macos'] .wm-root[data-wm-theme='dark'] {
-  --wm-bg: #1e1e20;
-  --wm-fg: #f5f5f7;
-  --wm-muted: #a1a1a6;
-  --wm-border: rgba(255, 255, 255, 0.14);
-  --wm-titlebar: #2c2c2e;
-  --wm-hover: rgba(255, 255, 255, 0.08);
-  --wm-accent: #0a84ff;
-  --wm-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
-}
-
-html[data-wm-demo-theme='macos'] .wm-window {
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-html[data-wm-demo-theme='macos'] .wm-titlebar {
-  position: relative;
-  min-height: 44px;
-  padding: 0 16px;
-  justify-content: center;
-  background: color-mix(in srgb, var(--wm-titlebar) 82%, transparent);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-}
-
-html[data-wm-demo-theme='macos'] .wm-titlebar h2 {
-  position: absolute;
-  left: 50%;
-  max-width: 58%;
-  transform: translateX(-50%);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.08px;
-}
-
-html[data-wm-demo-theme='macos'] .wm-controls {
-  position: absolute;
-  top: 50%;
-  left: 14px;
-  gap: 8px;
-  transform: translateY(-50%);
-}
-
-html[data-wm-demo-theme='macos'] .wm-control {
-  width: 12px;
-  min-width: 12px;
-  height: 12px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  font-size: 0;
-  line-height: 0;
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
-  transition: filter 0.15s ease, opacity 0.15s ease;
-}
-
-html[data-wm-demo-theme='macos'] [data-wm-control='close'] {
-  order: 1;
-  background: #ff5f57;
-}
-
-html[data-wm-demo-theme='macos'] [data-wm-control='minimize'] {
-  order: 2;
-  background: #febc2e;
-}
-
-html[data-wm-demo-theme='macos'] [data-wm-control='maximize'] {
-  order: 3;
-  background: #28c840;
-}
-
-html[data-wm-demo-theme='macos'] [data-wm-control='fullscreen'] {
-  display: none;
-}
-
-html[data-wm-demo-theme='macos'] .wm-window:not(:focus-within) .wm-control {
-  filter: saturate(0.1);
-  opacity: 0.55;
-}
-
-html[data-wm-demo-theme='macos'] .wm-control:hover::after {
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  color: rgba(0, 0, 0, 0.65);
-}
-
-html[data-wm-demo-theme='macos'] [data-wm-control='close']:hover::after {
-  content: '×';
-}
-
-html[data-wm-demo-theme='macos'] [data-wm-control='minimize']:hover::after {
-  content: '−';
-}
-
-html[data-wm-demo-theme='macos'] [data-wm-control='maximize']:hover::after {
-  content: '↗';
-}
-
-html[data-wm-demo-theme='macos'] .wm-dock {
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--wm-bg) 72%, transparent);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-}
-
-html[data-wm-demo-theme='macos'] .wm-dock-item {
-  border-radius: 10px;
-}
-
-/* ---------- Material 3 ---------- */
-html[data-wm-demo-theme='material'] .wm-root {
-  --wm-bg: #fffbfe;
-  --wm-fg: #1c1b1f;
-  --wm-muted: #49454f;
-  --wm-border: rgba(121, 116, 126, 0.28);
-  --wm-titlebar: #f3edf7;
-  --wm-hover: rgba(103, 80, 164, 0.08);
-  --wm-accent: #6750a4;
-  --wm-accent-fg: #ffffff;
-  --wm-danger: #b3261e;
-  --wm-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
-  --wm-radius: 16px;
-  --wm-radius-large: 24px;
-}
-
-html[data-wm-demo-theme='material'] .wm-root[data-wm-theme='dark'] {
-  --wm-bg: #1c1b1f;
-  --wm-fg: #e6e1e5;
-  --wm-muted: #cac4d0;
-  --wm-border: rgba(230, 225, 229, 0.12);
-  --wm-titlebar: #2b2930;
-  --wm-hover: rgba(208, 188, 255, 0.08);
-  --wm-accent: #d0bcff;
-  --wm-accent-fg: #381e72;
-  --wm-danger: #f2b8b5;
-  --wm-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
-}
-
-html[data-wm-demo-theme='material'] .wm-window {
-  border: 0;
-  border-radius: 16px;
-}
-
-html[data-wm-demo-theme='material'] .wm-titlebar {
-  min-height: 52px;
-  padding: 0 10px 0 20px;
-  border-bottom: 0;
-}
-
-html[data-wm-demo-theme='material'] .wm-titlebar h2 {
-  font-family: 'Roboto', 'Noto Sans', 'Noto Sans SC', system-ui, sans-serif;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 0.15px;
-}
-
-html[data-wm-demo-theme='material'] .wm-controls {
-  gap: 4px;
-}
-
-html[data-wm-demo-theme='material'] .wm-control {
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  font-size: 15px;
-}
-
-html[data-wm-demo-theme='material'] .wm-control:hover {
-  background: color-mix(in srgb, var(--wm-accent) 12%, transparent);
-}
-
-html[data-wm-demo-theme='material'] [data-wm-control='close']:hover {
-  color: var(--wm-danger);
-  background: color-mix(in srgb, var(--wm-danger) 14%, transparent);
-}
-
-html[data-wm-demo-theme='material'] .wm-body {
-  padding: 18px 20px;
-}
-
-html[data-wm-demo-theme='material'] .wm-dock {
-  border: 0;
-  border-radius: 24px;
-  background: var(--wm-titlebar);
-}
-
-html[data-wm-demo-theme='material'] .wm-dock-item {
-  border-radius: 18px;
-}
-
-html[data-wm-demo-theme='material'] .wm-control,
-html[data-wm-demo-theme='material'] .wm-dock-item,
-html[data-wm-demo-theme='material'] .wm-dock-grip,
-html[data-wm-demo-theme='material'] .demo-btn {
-  position: relative;
-  overflow: hidden;
-}
-
-.wm-ripple {
-  position: absolute;
-  top: var(--wm-ripple-y);
-  left: var(--wm-ripple-x);
-  width: var(--wm-ripple-size);
-  height: var(--wm-ripple-size);
-  margin-top: calc(var(--wm-ripple-size) / -2);
-  margin-left: calc(var(--wm-ripple-size) / -2);
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.22;
-  transform: scale(0);
-  pointer-events: none;
-  animation: wm-ripple 0.55s cubic-bezier(0.2, 0.6, 0.2, 1) forwards;
-}
-
-@keyframes wm-ripple {
-  to {
-    opacity: 0;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wm-ripple {
-    display: none;
-  }
-}
-
-/* ---------- KDE Breeze ---------- */
-html[data-wm-demo-theme='breeze'] .wm-root {
-  --wm-bg: #eff0f1;
-  --wm-fg: #232629;
-  --wm-muted: #6d6f71;
-  --wm-border: #bdc3c7;
-  --wm-titlebar: #e8eaec;
-  --wm-hover: rgba(61, 174, 233, 0.14);
-  --wm-accent: #3daee9;
-  --wm-accent-fg: #ffffff;
-  --wm-danger: #da4453;
-  --wm-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
-  --wm-radius: 4px;
-  --wm-radius-large: 6px;
-}
-
-html[data-wm-demo-theme='breeze'] .wm-root[data-wm-theme='dark'] {
-  --wm-bg: #31363b;
-  --wm-fg: #eff0f1;
-  --wm-muted: #a1a6ab;
-  --wm-border: #4b5056;
-  --wm-titlebar: #2a2e32;
-  --wm-hover: rgba(61, 174, 233, 0.22);
-  --wm-accent: #3daee9;
-  --wm-danger: #da4453;
-  --wm-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
-}
-
-html[data-wm-demo-theme='breeze'] .wm-window {
-  border: 1px solid var(--wm-border);
-  border-radius: 4px;
-}
-
-html[data-wm-demo-theme='breeze'] .wm-titlebar {
-  min-height: 34px;
-  padding: 0 6px 0 10px;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--wm-titlebar) 88%, #ffffff),
-    var(--wm-titlebar)
-  );
-}
-
-html[data-wm-demo-theme='breeze'] .wm-root[data-wm-theme='dark'] .wm-titlebar {
-  background: linear-gradient(to bottom, #343a40, #2a2e32);
-}
-
-html[data-wm-demo-theme='breeze'] .wm-titlebar h2 {
-  font-family: 'Noto Sans', 'Cantarell', 'Noto Sans SC', system-ui, sans-serif;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-html[data-wm-demo-theme='breeze'] .wm-controls {
-  gap: 2px;
-}
-
-html[data-wm-demo-theme='breeze'] .wm-control {
-  width: 24px;
-  height: 22px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  font-size: 13px;
-}
-
-html[data-wm-demo-theme='breeze'] .wm-control:hover {
-  background: var(--wm-hover);
-}
-
-html[data-wm-demo-theme='breeze'] [data-wm-control='close']:hover {
-  color: #ffffff;
-  background: var(--wm-danger);
-}
-
-html[data-wm-demo-theme='breeze'] [data-wm-control='fullscreen'] {
-  display: none;
-}
-
-html[data-wm-demo-theme='breeze'] .wm-dock {
-  border: 1px solid var(--wm-border);
-  border-radius: 4px;
-  background: var(--wm-titlebar);
-}
-
-html[data-wm-demo-theme='breeze'] .wm-dock-bottom {
-  border-bottom: 2px solid var(--wm-accent);
-}
-
-html[data-wm-demo-theme='breeze'] .wm-dock-item {
-  border-radius: 3px;
-}
-
 .demo-shell {
   min-height: 100dvh;
   background: var(--wm-bg);
@@ -366,6 +21,8 @@ html[data-wm-demo-theme='breeze'] .wm-dock-item {
 }
 
 .demo-topbar {
+  position: relative;
+  z-index: 4000;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -378,6 +35,8 @@ html[data-wm-demo-theme='breeze'] .wm-dock-item {
 .demo-btn,
 .demo-field select,
 .demo-check select,
+.demo-settings select,
+.demo-settings input[type='number'],
 .demo-window-body input {
   padding: 5px 10px;
   border: 1px solid var(--wm-border);
@@ -470,6 +129,100 @@ html[data-wm-demo-theme='breeze'] .wm-dock-item {
 
 .demo-event-log p {
   margin: 8px 0 0;
+}
+
+.demo-topbar-hint {
+  color: var(--wm-muted);
+  font-size: 12px;
+}
+
+.demo-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.demo-settings-intro {
+  margin: 0;
+  color: var(--wm-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.demo-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--wm-border);
+}
+
+.demo-settings-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.demo-settings-section h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.demo-setting-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px 16px;
+}
+
+.demo-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--wm-muted);
+}
+
+.demo-setting select {
+  width: 100%;
+}
+
+.demo-setting-toggle {
+  font-size: 12px;
+}
+
+.demo-number {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-number input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--wm-accent);
+}
+
+.demo-number input[type='number'] {
+  width: 68px;
+}
+
+.demo-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.demo-settings-count {
+  color: var(--wm-muted);
+  font-size: 12px;
+}
+
+.demo-settings-note {
+  margin: 0;
+  color: var(--wm-muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .demo-window-body {

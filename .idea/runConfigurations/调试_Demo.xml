@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="调试 · Demo" type="JavascriptDebugType" engineId="ba6a2daa-9352-4fef-8622-226c246ce849" uri="http://127.0.0.1:5173/">
+  <configuration default="false" name="调试 · Demo" type="JavascriptDebugType" engineId="59b3ab9e-14e2-42aa-932b-c3d3b6ac3b25" uri="http://127.0.0.1:5173/">
     <method v="2">
       <option name="RunConfigurationTask" enabled="true" run_configuration_name="开发 · Demo" run_configuration_type="js.build_tools.npm" />
     </method>
