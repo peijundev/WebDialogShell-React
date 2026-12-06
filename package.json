@@ -1,6 +1,6 @@
 {
   "name": "@peijundev/libwebdialogshell-react",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A reusable React window manager: draggable/resizable windows, dock, snapping, themes, accessibility, SSR and imperative APIs.",
   "license": "MIT",
   "author": {

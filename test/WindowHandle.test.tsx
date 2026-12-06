@@ -1,5 +1,5 @@
 import { createRef } from 'react';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Dock, Window, WindowManagerProvider, type WindowHandle } from '../src';
@@ -66,6 +66,21 @@ describe('WindowHandle', () => {
     act(() => ref.current!.restore());
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(ref.current!.getState().minimized).toBe(false);
+  });
+
+  it('restores the pre-snap rect after a top-edge snap', () => {
+    const { ref } = renderWindow();
+    const initial = ref.current!.getState().rect;
+    const titlebar = screen.getByRole('dialog').querySelector('.wm-titlebar')!;
+    fireEvent.pointerDown(titlebar, { pointerId: 1, clientX: 220, clientY: 110 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 600, clientY: 5 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 600, clientY: 5 });
+    expect(ref.current!.getState().maximized).toBe(true);
+
+    act(() => ref.current!.restore());
+
+    expect(ref.current!.getState().maximized).toBe(false);
+    expect(ref.current!.getState().rect).toEqual(initial);
   });
 
   it('maximizes and restores the previous rect', () => {

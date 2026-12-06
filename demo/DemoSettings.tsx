@@ -5,6 +5,7 @@ import type {
   DockStyleOption,
   EscapePolicy,
   MinimizeEffectOption,
+  SnapZone,
   ThemeMode,
   ThemePreset,
   WindowControls,
@@ -55,12 +56,15 @@ export interface DemoSettingsValue {
   autosize: boolean;
   autoFocus: boolean;
   focusTrap: boolean;
+  modal: boolean;
+  closeOnBackdrop: boolean;
   keyboardMoveResize: boolean;
   keyboardStep: number;
   escapePolicy: EscapePolicy;
   closeOnEscape: boolean;
   guardClose: boolean;
   positionMode: PositionMode;
+  snapPreset: SnapZone | 'none';
   positionLeft: number;
   positionTop: number;
   absoluteLeft: number;
@@ -485,6 +489,22 @@ export default function DemoSettings({
             onChange={(value) => update('edgeOffset', value)}
           />
         )}
+        <SelectField
+          label="初始分屏"
+          value={settings.snapPreset}
+          options={[
+            { value: 'none', label: '无' },
+            { value: 'left', label: '左半屏' },
+            { value: 'right', label: '右半屏' },
+            { value: 'top', label: '最大化' },
+            { value: 'bottom', label: '下半屏' },
+            { value: 'top-left', label: '左上 1/4' },
+            { value: 'top-right', label: '右上 1/4' },
+            { value: 'bottom-left', label: '左下 1/4' },
+            { value: 'bottom-right', label: '右下 1/4' },
+          ]}
+          onChange={(value) => update('snapPreset', value)}
+        />
         <Toggle
           label="初始最小化"
           checked={settings.defaultMinimized}
@@ -519,6 +539,16 @@ export default function DemoSettings({
           label="焦点圈定"
           checked={settings.focusTrap}
           onChange={(value) => update('focusTrap', value)}
+        />
+        <Toggle
+          label="模态遮罩"
+          checked={settings.modal}
+          onChange={(value) => update('modal', value)}
+        />
+        <Toggle
+          label="点击遮罩关闭"
+          checked={settings.closeOnBackdrop}
+          onChange={(value) => update('closeOnBackdrop', value)}
         />
         <Toggle
           label="键盘移动/缩放"

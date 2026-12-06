@@ -1,15 +1,15 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { getViewport, useResolvedTheme, useWindowManagerConfig } from './store.js';
+import type { ContextMenuItem } from './types.js';
 
-export interface ContextMenuItem {
-  id: string;
-  label: string;
-  action: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-  separatorBefore?: boolean;
-}
+export type { ContextMenuItem } from './types.js';
 
 interface ContextMenuProps {
   x: number;
@@ -30,6 +30,24 @@ export default function ContextMenu({
   const config = useWindowManagerConfig();
   const theme = useResolvedTheme(config.theme);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+
+  function runAction(item: ContextMenuItem): void {
+    if (item.disabled || pendingId) return;
+    const result = item.action?.();
+    if (result && typeof (result as Promise<void>).then === 'function') {
+      setPendingId(item.id);
+      Promise.resolve(result)
+        .catch(() => undefined)
+        .finally(() => {
+          setPendingId(null);
+          onClose();
+        });
+      return;
+    }
+    onClose();
+  }
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -104,28 +122,77 @@ export default function ContextMenu({
         onContextMenu={(event) => event.preventDefault()}
         onKeyDown={onMenuKeyDown}
       >
-        {items.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="menuitem"
-            disabled={item.disabled}
-            className={[
-              'wm-context-menu-item',
-              item.danger ? 'wm-context-menu-item-danger' : '',
-              item.separatorBefore ? 'wm-context-menu-item-separator' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            onClick={() => {
-              if (item.disabled) return;
-              onClose();
-              item.action();
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
+        {items.map((item) => {
+          const hasSubmenu = Boolean(item.submenu?.length);
+          const expanded = openSubmenu === item.id;
+          return (
+            <div key={item.id} className="wm-context-menu-entry">
+              <button
+                type="button"
+                role="menuitem"
+                disabled={item.disabled || pendingId !== null}
+                aria-haspopup={hasSubmenu ? 'menu' : undefined}
+                aria-expanded={hasSubmenu ? expanded : undefined}
+                aria-busy={pendingId === item.id || undefined}
+                title={item.disabledReason ?? item.label}
+                className={[
+                  'wm-context-menu-item',
+                  item.danger ? 'wm-context-menu-item-danger' : '',
+                  item.separatorBefore ? 'wm-context-menu-item-separator' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={() => {
+                  if (item.disabled) return;
+                  if (hasSubmenu) {
+                    setOpenSubmenu(expanded ? null : item.id);
+                    return;
+                  }
+                  runAction(item);
+                }}
+              >
+                {item.icon && (
+                  <span className="wm-context-menu-icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                )}
+                <span className="wm-context-menu-label">{item.label}</span>
+                {item.shortcut && (
+                  <span className="wm-context-menu-shortcut">{item.shortcut}</span>
+                )}
+                {hasSubmenu && (
+                  <span className="wm-context-menu-arrow" aria-hidden="true">
+                    ›
+                  </span>
+                )}
+              </button>
+              {hasSubmenu && expanded && (
+                <div className="wm-context-submenu" role="menu">
+                  {item.submenu!.map((child) => (
+                    <button
+                      key={child.id}
+                      type="button"
+                      role="menuitem"
+                      disabled={child.disabled || pendingId !== null}
+                      aria-busy={pendingId === child.id || undefined}
+                      title={child.disabledReason ?? child.label}
+                      className={[
+                        'wm-context-menu-item',
+                        'wm-context-menu-item-sub',
+                        child.danger ? 'wm-context-menu-item-danger' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={() => runAction(child)}
+                    >
+                      {child.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>,
     document.body,

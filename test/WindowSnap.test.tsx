@@ -48,6 +48,28 @@ describe('Window corner snapping', () => {
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 5, clientY: 5 });
   });
 
+  it('restores the pre-snap rect after top-edge maximize', () => {
+    renderWindow();
+    const initial = screen.getByRole('dialog');
+    const initialStyle = {
+      left: initial.style.left,
+      top: initial.style.top,
+      width: initial.style.width,
+      height: initial.style.height,
+    };
+
+    dragTo(600, 5);
+    expect(screen.getByRole('dialog').className).toContain('wm-maximized');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    const restored = screen.getByRole('dialog');
+    expect(restored.className).not.toContain('wm-maximized');
+    expect(restored.style.left).toBe(initialStyle.left);
+    expect(restored.style.top).toBe(initialStyle.top);
+    expect(restored.style.width).toBe(initialStyle.width);
+    expect(restored.style.height).toBe(initialStyle.height);
+  });
+
   it('falls back to the nearest edge when corners are disabled', () => {
     renderWindow({ snapCorners: false });
 

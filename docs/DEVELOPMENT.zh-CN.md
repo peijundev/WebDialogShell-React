@@ -39,7 +39,8 @@ docs/            本文档
 
 `WindowManagerProvider` 解析 `WindowManagerConfig`，为每个 Provider 创建一个 `WindowStore`，通过 context 暴露。store 只保存 Dock 需要的摘要：id、title、minimized/maximized/fullscreen/hidden、icon、z-index、注册顺序与回调；不得保存窗口内容或几何细节。
 
-- `resolveConfig` 是默认值与数值夹紧的唯一入口。
+- `resolveConfig` 是默认值、数值夹紧与枚举回退的唯一入口。`breakpoint` 夹紧到 320–1920，`zIndexBase` 夹紧到 0–4000；非法枚举回退到文档默认值。
+- 受管理窗口起始层级低于 Dock（5000）与右键菜单（6000）。
 - `createWindowStore` 必须每个 Provider 独立，不得恢复模块级单例。
 - 默认 storage 在 mount 后解析，首屏 render 不访问 `localStorage`。
 
@@ -48,6 +49,8 @@ docs/            本文档
 每个 `Window` 自己持有 `rect`、`minimized`、`maximized`、`fullscreen`、`hidden`、`snapped`、z-index，以及用于恢复的引用 rect。
 
 - `normalRect()` 是退出最大化 / 全屏 / 吸附后的几何来源。
+- 顶部吸附进入最大化，但会把吸附前 rect 写入 `restoreRef`。
+- 最大化 / 吸附几何由工作区派生，并在视口 resize 或 Dock 配置变化时重排。
 - `restore()` 清除最小化 / 最大化 / 全屏 / 隐藏 / 吸附，回到普通几何。
 - 初始状态 props（`defaultMinimized`、`defaultMaximized`、`defaultFullscreen`、`defaultHidden`、`defaultPosition` 等）只在挂载时生效。
 - 最小化动画使用 Web Animations API，优先匹配真实 Dock item；没有目标时回落到 Dock 边缘。
@@ -62,6 +65,7 @@ docs/            本文档
 - `maximizedRect` 增加 8px 呼吸空间。
 - `positionRect` 解析 center / px / 百分比 / 对边定位。
 - `snapRect` / `snapZoneFor` 处理边缘与四角。
+- `tile` 把工作区切成有序网格（`columns`、`rows`、`gap`、`padding`）。
 - `autosizedRect` 合并内容与 chrome。
 
 组件中不得复制这些计算。

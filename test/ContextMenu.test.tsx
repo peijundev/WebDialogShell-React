@@ -75,6 +75,29 @@ describe('window context menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('lets the menu consume Escape before closeOnEscape runs', () => {
+    const { onClose } = renderWindow({}, { closeOnEscape: true });
+    openTitleMenu();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('does not exit fullscreen when Escape only closes the menu', () => {
+    const { onClose } = renderWindow({}, { defaultFullscreen: true, closeOnEscape: true });
+    expect(screen.getByRole('dialog').className).toContain('wm-fullscreen');
+    openTitleMenu();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('dialog').className).toContain('wm-fullscreen');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('carries the active theme preset on the portal wrapper', () => {
     renderWindow({ themePreset: 'breeze' });
     const menu = openTitleMenu();

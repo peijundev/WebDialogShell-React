@@ -7,10 +7,48 @@ import {
   positionRect,
   snapRect,
   snapZoneFor,
+  tile,
   workArea,
 } from '../src/snap';
 
 const viewport = { width: 1200, height: 800 };
+
+describe('tile', () => {
+  it('splits an area into a square-ish grid', () => {
+    const rects = tile({ left: 0, top: 0, width: 1000, height: 800 }, 4);
+    expect(rects).toEqual([
+      { left: 0, top: 0, width: 500, height: 400 },
+      { left: 500, top: 0, width: 500, height: 400 },
+      { left: 0, top: 400, width: 500, height: 400 },
+      { left: 500, top: 400, width: 500, height: 400 },
+    ]);
+  });
+
+  it('applies padding and gap', () => {
+    const rects = tile(
+      { left: 10, top: 10, width: 1000, height: 800 },
+      4,
+      { columns: 2, gap: 20, padding: 10 },
+    );
+    expect(rects).toEqual([
+      { left: 20, top: 20, width: 480, height: 380 },
+      { left: 520, top: 20, width: 480, height: 380 },
+      { left: 20, top: 420, width: 480, height: 380 },
+      { left: 520, top: 420, width: 480, height: 380 },
+    ]);
+  });
+
+  it('derives rows from the column count and returns only count cells', () => {
+    const rects = tile({ left: 0, top: 0, width: 800, height: 900 }, 5, { columns: 2 });
+    expect(rects).toHaveLength(5);
+    expect(rects[4]).toMatchObject({ left: 0, top: 600, width: 400, height: 300 });
+  });
+
+  it('returns no cells for a non-positive count', () => {
+    expect(tile({ left: 0, top: 0, width: 800, height: 600 }, 0)).toEqual([]);
+    expect(tile({ left: 0, top: 0, width: 800, height: 600 }, -2)).toEqual([]);
+  });
+});
 
 describe('workArea', () => {
   it('subtracts the dock edge', () => {

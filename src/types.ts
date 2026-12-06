@@ -18,6 +18,14 @@ export interface WindowIconSource {
  * - `{ src, alt }` for an explicit image source
  */
 export type WindowIcon = ReactNode | WindowIconSource;
+
+export interface WindowTab {
+  id: string;
+  title: string;
+  icon?: WindowIcon;
+  content: ReactNode;
+  disabled?: boolean;
+}
 export type EscapePolicy = 'fullscreen-first' | 'close' | 'none';
 export type DockStyle = 'plain' | 'glass' | 'tonal' | 'panel';
 export type DockStyleOption = 'auto' | DockStyle;
@@ -220,6 +228,69 @@ export interface ResolvedWindowManagerConfig {
   zIndexBase: number;
 }
 
+export interface ContextMenuItem {
+  id: string;
+  label: string;
+  action?: () => void | Promise<void>;
+  disabled?: boolean;
+  /** Tooltip explaining why the item is disabled. */
+  disabledReason?: string;
+  danger?: boolean;
+  separatorBefore?: boolean;
+  icon?: ReactNode;
+  shortcut?: string;
+  /** Nested items; the parent item toggles the submenu instead of running an action. */
+  submenu?: ContextMenuItem[];
+}
+
+export interface WindowLayoutEntry extends WindowState {
+  id: string;
+  workspace?: string;
+  snapZone?: SnapZone | null;
+  restoreRect?: Rect;
+  snapRestoreRect?: Rect;
+}
+
+export interface WindowLayout {
+  /** 2 adds `workspace`; version 1 layouts remain loadable. */
+  version: 1 | 2;
+  workspace?: string;
+  windows: WindowLayoutEntry[];
+}
+
+export interface CascadeOptions {
+  /** Offset between consecutive windows in px. */
+  offset?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface OpenWindowConfig extends Omit<WindowProps, 'id' | 'children'> {
+  id: string;
+  children?: ReactNode;
+}
+
+export interface WindowManagerApi {
+  getLayout(): WindowLayout;
+  applyLayout(layout: WindowLayout): void;
+  saveLayout(name: string): WindowLayout | null;
+  loadLayout(name: string): WindowLayout | null;
+  getWorkspace(): string;
+  setWorkspace(id: string): void;
+  tileAll(options?: { columns?: number; rows?: number; gap?: number; padding?: number }): void;
+  cascade(options?: CascadeOptions): void;
+  minimizeAll(): void;
+  restoreAll(): void;
+  closeAll(): void;
+  openWindow(config: OpenWindowConfig): void;
+  getOpenWindows(): OpenWindowConfig[];
+  focusWindow(id: string): boolean;
+  closeWindow(id: string): boolean;
+  minimizeWindow(id: string): boolean;
+  restoreWindow(id: string): boolean;
+  getWindow(id: string): ManagedWindow | undefined;
+}
+
 export interface ManagedWindow {
   id: string;
   title: string;
@@ -233,6 +304,15 @@ export interface ManagedWindow {
   zIndex: number;
   /** Registration order, used for stable dock ordering. */
   order: number;
+  /** Optional group id for tabbed / grouped dock entries. */
+  groupId?: string;
+  /** Optional workspace id; `setWorkspace` hides windows from other workspaces. */
+  workspace?: string;
+  /** Current geometry, exposed for layout APIs. */
+  rect?: Rect;
+  /** Current snap state, exposed for layout APIs. */
+  snapped?: boolean;
+  snapZone?: SnapZone | null;
   minimize: () => void;
   restore: () => void;
   focus: () => void;
@@ -242,6 +322,10 @@ export interface ManagedWindow {
   toggleFullscreen?: () => void;
   /** Request close through the same guard as the titlebar button. */
   close?: () => void;
+  /** Snapshot for layout save. */
+  getLayout?: () => WindowLayoutEntry;
+  /** Apply a saved layout entry. */
+  applyLayout?: (entry: WindowLayoutEntry) => void;
 }
 
 /** Snapshot returned by `WindowHandle.getState()`. */
@@ -340,10 +424,16 @@ export interface WindowProps {
   noMove?: boolean;
   /** Stable id, also used for rect persistence. */
   id?: string;
+  /** Optional group id; dock entries with the same group are collapsed. */
+  groupId?: string;
+  /** Optional workspace id. */
+  workspace?: string;
   storageKey?: string;
   defaultRect?: Partial<Rect>;
   /** Edge / percentage / center placement; ignored when stored geometry exists. */
   defaultPosition?: WindowPosition;
+  /** Apply a preset split after mount and when this prop changes. `top` enters maximized state. */
+  snapPreset?: SnapZone;
   defaultWidth?: number;
   defaultHeight?: number;
   minWidth?: number;
@@ -355,6 +445,18 @@ export interface WindowProps {
   resizable?: boolean;
   className?: string;
   bodyClassName?: string;
+  /** Replace the default icon + title content; the titlebar still handles drag, double-click maximize and the context menu. */
+  titleBar?: ReactNode;
+  /** Replace the default minimize / maximize / fullscreen / close controls. Use a `WindowHandle` ref for actions. */
+  titleBarControls?: ReactNode;
+  /** Tabbed body; renders a tab strip below the titlebar. */
+  tabs?: WindowTab[];
+  /** Controlled active tab id. */
+  activeTab?: string;
+  /** Initial active tab id when uncontrolled. */
+  defaultActiveTab?: string;
+  /** Called when a tab is selected. */
+  onTabChange?: (id: string) => void;
   footer?: ReactNode;
   /** Render this URL in an iframe instead of `children`. */
   url?: string;
@@ -362,16 +464,49 @@ export interface WindowProps {
   onLoad?: () => void;
   /** Portal the window into this element; defaults to `document.body`. */
   mount?: HTMLElement | null;
+  /** Controlled visibility. When set, `show()` / `hide()` request changes through `onOpenChange`. */
+  open?: boolean;
+  /** Controlled visibility callback. */
+  onOpenChange?: (open: boolean) => void;
+  /** Controlled geometry. When set, the window renders this rect and still emits `onRectChange`. */
+  rect?: Rect;
+  /** Geometry callback for controlled or observed layouts. */
+  onRectChange?: (rect: Rect) => void;
+  /** Controlled minimized state. */
+  minimized?: boolean;
+  onMinimizedChange?: (minimized: boolean) => void;
+  /** Controlled maximized state. */
+  maximized?: boolean;
+  onMaximizedChange?: (maximized: boolean) => void;
+  /** Controlled fullscreen state. */
+  fullscreen?: boolean;
+  onFullscreenChange?: (fullscreen: boolean) => void;
   /** Close on Escape in addition to exiting fullscreen. */
   closeOnEscape?: boolean;
   /** Move focus into the window on mount and return it on unmount. Defaults to true. */
   autoFocus?: boolean;
   /** Cycle Tab focus inside the window and mark it as modal. */
   focusTrap?: boolean;
+  /** Render a backdrop, trap focus and block background pointer interaction. */
+  modal?: boolean;
+  /** Close when the modal backdrop is pressed. Defaults to false. */
+  closeOnBackdrop?: boolean;
   /** Arrow keys move the window; Shift + arrows resize it. */
   keyboardMoveResize?: boolean;
   /** Pixel step for keyboard move / resize (1–100). */
   keyboardStep?: number;
   /** Escape behaviour. Defaults to exiting fullscreen first, then `closeOnEscape`. */
   escapePolicy?: EscapePolicy;
+  /** Extra titlebar context-menu items, or a callback that receives the current state. */
+  contextMenuItems?: ContextMenuItem[] | ((state: WindowState) => ContextMenuItem[]);
+  /** Replace the built-in context menu renderer. */
+  renderContextMenu?: (props: ContextMenuRenderProps) => ReactNode;
+}
+
+export interface ContextMenuRenderProps {
+  x: number;
+  y: number;
+  label: string;
+  items: ContextMenuItem[];
+  onClose: () => void;
 }

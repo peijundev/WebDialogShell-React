@@ -1,9 +1,11 @@
 export { default as Window } from './Window.js';
-export { default as Dock } from './Dock.js';
+export { default as Dock, type DockItemState, type DockProps } from './Dock.js';
+export { default as WindowManagerWindows } from './WindowHost.js';
 export {
   WindowManagerProvider,
   createWindowStore,
   useManagedWindows,
+  useWindowManagerApi,
   useWindowManagerConfig,
   useWindowStore,
 } from './store.js';
@@ -17,19 +19,25 @@ export {
   positionRect,
   snapRect,
   snapZoneFor,
+  tile,
   workArea,
+  type TileOptions,
 } from './snap.js';
 export {
   DEFAULT_LABELS,
   ZH_CN_LABELS,
   type DockItemDisplay,
   type DockPosition,
+  type CascadeOptions,
+  type ContextMenuItem,
+  type ContextMenuRenderProps,
   type DockStyle,
   type DockStyleOption,
   type EscapePolicy,
   type ManagedWindow,
   type MinimizeEffect,
   type MinimizeEffectOption,
+  type OpenWindowConfig,
   type Point,
   type PositionValue,
   type Rect,
@@ -44,10 +52,14 @@ export {
   type WindowIcon,
   type WindowIconSource,
   type WindowLabels,
+  type WindowLayout,
+  type WindowLayoutEntry,
+  type WindowManagerApi,
   type WindowPosition,
   type WindowPositionObject,
   type WindowManagerConfig,
   type WindowProps,
   type WindowState,
   type WindowStorage,
+  type WindowTab,
 } from './types.js';

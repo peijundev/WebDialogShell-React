@@ -26,8 +26,10 @@ import {
   Window,
   Dock,
   WindowManagerProvider,
+  WindowManagerWindows,
   createWindowStore,
   useManagedWindows,
+  useWindowManagerApi,
   useWindowManagerConfig,
   useWindowStore,
   DEFAULT_LABELS,
@@ -36,6 +38,7 @@ import {
   maximizedRect,
   snapRect,
   snapZoneFor,
+  tile,
   nearestDockPosition,
   clampRect,
   positionRect,
@@ -45,7 +48,7 @@ import {
 } from '@peijundev/libwebdialogshell-react';
 ```
 
-`WindowProps`、`WindowManagerConfig`、`WindowHandle`、`WindowState`、`WindowPosition`、`WindowIcon`、`ThemePreset`、`DockStyle`、`SnapZone` 等类型也从同一入口导出。
+`WindowProps`、`WindowManagerConfig`、`WindowHandle`、`WindowState`、`WindowLayout`、`WindowManagerApi`、`OpenWindowConfig`、`WindowTab`、`WindowPosition`、`WindowIcon`、`ThemePreset`、`DockStyle`、`DockProps`、`ContextMenuItem`、`ContextMenuRenderProps`、`SnapZone` 等类型也从同一入口导出。
 
 ## 功能
 
@@ -58,6 +61,9 @@ import {
 - 边缘吸附：左 / 右 / 下半屏，顶部最大化，四角 1/4 屏
 - `defaultPosition` 支持 px / 百分比 / center / 对边推导尺寸
 - `maxWidth` / `maxHeight` 边界
+- 自定义标题栏内容与控件（`titleBar` / `titleBarControls`）
+- 预设分屏 `snapPreset` 与纯函数 `tile()` 网格布局
+- `modal` 遮罩与焦点隔离
 - 内容自适应尺寸（autosize）
 - iframe / URL 内容、`onLoad`、portal `mount`
 - 内置 `macos` / `material` / `breeze` / `adwaita` 主题预设与窗口装饰
@@ -66,12 +72,12 @@ import {
 - Dock：还原、聚焦、显示桌面
 - Dock 可拖动换边
 - Dock 样式：plain / glass / tonal / panel；显示：图标 / 图标 + 标题 / 仅标题
-- 标题栏与 Dock 项主题化右键菜单（最小化 / 最大化 / 关闭）
+- 标题栏与 Dock 项主题化右键菜单（最小化 / 最大化 / 全屏 / 关闭）
 - Dock 自动隐藏、换行、仅最小化模式
 - 最大化 / 吸附窗口自动扣除 Dock 占用区域
 - 可注入 storage 的窗口位置持久化
 - light / dark / system 主题 token，可用 CSS 变量覆盖
-- 窄屏全屏回退
+- 窄屏全屏回退：保留标题栏与关闭按钮，关闭拖拽、缩放、最小化、最大化与全屏控件
 - SSR 安全首屏（几何在 mount 后水合）
 
 ## 安装
@@ -175,7 +181,7 @@ const state = windowRef.current?.getState();
 | `snapPreview` | `true` | 拖动时显示吸附预览。 |
 | `fullscreen` | `true` | 显示全屏控件。 |
 | `animationMs` | `160` | 打开 / 还原 / 最小化动画时长，0–600 ms。 |
-| `breakpoint` | `860` | 视口小于等于该宽度时使用全屏回退。 |
+| `breakpoint` | `860` | 窄屏阈值，夹紧到 320–1920。视口小于等于该宽度时使用全屏回退，保留标题栏与关闭按钮。 |
 | `theme` | `'light'` | `light` / `dark` / `system`。 |
 | `themePreset` | `'default'` | `default` / `macos` / `material` / `breeze` / `adwaita`。 |
 | `ripple` | `true` | Material 预设下的按钮涟漪。 |
@@ -183,7 +189,7 @@ const state = windowRef.current?.getState();
 | `minimizeEffect` | `'auto'` | `auto` / `none` / `genie` / `lamp` / `scale`。 |
 | `labels` | English | 覆盖 UI 文案；已导出 `ZH_CN_LABELS`。 |
 | `storage` | `localStorage` | `{ getItem, setItem }` 适配器；`null` 关闭持久化。 |
-| `zIndexBase` | `1000` | 受管理窗口的基础 z-index。 |
+| `zIndexBase` | `1000` | 受管理窗口的基础 z-index，夹紧到 0–4000。窗口起始层级低于 Dock（5000）与右键菜单（6000）。 |
 
 ### `<Window>`
 
@@ -191,6 +197,8 @@ const state = windowRef.current?.getState();
 |---|---|---|
 | `title` | 必填 | 标题与 Dock 文案。 |
 | `icon` | — | 标题栏 + Dock 图标：React 节点（内联 SVG / emoji）、图片 / SVG URL 或 `{ src, alt }`。Dock 无图标时显示圆点。 |
+| `titleBar` | — | 替换默认图标 + 标题内容；标题栏仍处理拖动、双击最大化与右键菜单，`title` 继续作为可访问名称。 |
+| `titleBarControls` | — | 替换默认最小化 / 最大化 / 全屏 / 关闭按钮；通过 `ref` 的 `WindowHandle` 调用动作。 |
 | `ref` | — | `WindowHandle`：`focus/minimize/restore/show/hide/maximize/fullscreen/close/move/resize/getState`。 |
 | `onClose` | — | 关闭回调，在 `onBeforeClose` 允许后调用。 |
 | `onBeforeClose` | — | 返回 `false`（或异步 resolve `false`）取消关闭。 |
@@ -203,9 +211,17 @@ const state = windowRef.current?.getState();
 | `defaultFullscreen` | `false` | 初始全屏。 |
 | `defaultHidden` | `false` | 初始隐藏；不渲染、不进入 Dock。 |
 | `id` | `useId()` | 稳定 ID，也用于持久化。 |
+| `groupId` | — | 分组 ID；相同分组的 Dock 项合并为一个并显示数量。 |
+| `open` / `onOpenChange` | — | 受控可见性；`show()` / `hide()` 改为调用 `onOpenChange`，不直接改内部状态。 |
+| `rect` / `onRectChange` | — | 受控几何；窗口渲染 `rect`，并在每次几何请求时发出 `onRectChange`。 |
+| `minimized` / `onMinimizedChange` | — | 受控最小化状态。 |
+| `maximized` / `onMaximizedChange` | — | 受控最大化状态。 |
+| `fullscreen` / `onFullscreenChange` | — | 受控全屏状态。 |
+| `workspace` | — | 工作区 ID；`setWorkspace(id)` 会隐藏其他工作区的窗口。 |
 | `storageKey` | `wm:<id>:rect` | 覆盖位置存储键。 |
 | `defaultRect` | — | `{ left, top, width, height }` 部分字段。 |
 | `defaultPosition` | — | `'center'` 或 `{ top, right, bottom, left }`；值为 px 或 `'25%'`。对边同时给出时推导尺寸；持久化几何优先。 |
+| `snapPreset` | — | 挂载后及 prop 变化时应用预设 `SnapZone`；`top` 进入最大化。用户拖动 / 还原前会随视口和 Dock 变化重排。 |
 | `defaultWidth` / `defaultHeight` | `900` / `640` | 初始尺寸。 |
 | `minWidth` / `minHeight` | `360` / `220` | 最小尺寸。 |
 | `maxWidth` / `maxHeight` | — | 最大尺寸；作用于初始几何、缩放、最大化与吸附。 |
@@ -222,15 +238,65 @@ const state = windowRef.current?.getState();
 | `escapePolicy` | `'fullscreen-first'` | `fullscreen-first` / `close` / `none`。close 只作用于焦点窗口；全屏退出不受焦点限制。 |
 | `autoFocus` | `true` | mount 时聚焦窗口，卸载时归还焦点。 |
 | `focusTrap` | `false` | Tab 焦点圈定，并设置 `aria-modal`。 |
+| `modal` | `false` | 渲染主题化遮罩，默认启用焦点圈定，阻断背景指针交互，并提升到模态层。 |
+| `closeOnBackdrop` | `false` | 点击模态遮罩时关闭；复用关闭按钮的 `onBeforeClose` 拦截。 |
 | `keyboardMoveResize` | `false` | 方向键移动，Shift + 方向键缩放。 |
 | `keyboardStep` | `16` | 键盘移动 / 缩放步长，1–100。 |
+| `contextMenuItems` | — | 追加标题栏菜单项，或 `(state) => items`；支持图标、快捷键、`submenu` 与异步 action。 |
+| `renderContextMenu` | — | 替换内置右键菜单渲染。 |
+| `tabs` | — | `WindowTab[]`；渲染标签栏与当前标签内容。 |
+| `activeTab` / `defaultActiveTab` / `onTabChange` | — | 受控 / 非受控当前标签。 |
 
 事件回调只做通知，返回值不会改变窗口行为。挂载后最上层窗口会收到一次 `onFocus`。
+
+### 布局与窗口管理器 API
+
+使用 `api.openWindow()` 时，在 Provider 内挂载一次 `<WindowManagerWindows />`：
+
+```tsx
+<WindowManagerProvider config={config}>
+  <WindowManagerWindows />
+  <Dock />
+</WindowManagerProvider>
+```
+
+```tsx
+const api = useWindowManagerApi();
+
+api.openWindow({ id: 'details', title: '详情', children: <Details /> });
+api.tileAll({ columns: 2, gap: 12 });
+api.cascade({ offset: 28 });
+api.minimizeAll();
+api.restoreAll();
+api.closeAll();
+
+const layout = api.getLayout();
+api.saveLayout('editor');
+api.applyLayout(api.loadLayout('editor')!);
+```
+
+| 方法 | 说明 |
+|---|---|
+| `getLayout()` | 读取所有窗口的 rect、状态、吸附区与恢复 rect。 |
+| `applyLayout(layout)` | 按 id 应用保存的 `WindowLayout`。 |
+| `saveLayout(name)` / `loadLayout(name)` | 通过 Provider storage 保存 / 读取命名布局。 |
+| `getWorkspace()` / `setWorkspace(id)` | 读取或切换工作区；不同 `workspace` 的窗口会被隐藏。 |
+| `openWindow(config)` / `getOpenWindows()` | 创建 / 读取命令式窗口；用 `<WindowManagerWindows />` 渲染。 |
+| `tileAll(options)` | 在扣除 Dock 的工作区内平铺可见窗口。 |
+| `cascade(options)` | 按偏移层叠可见窗口。 |
+| `minimizeAll()` / `restoreAll()` / `closeAll()` | 批量操作。 |
+| `focusWindow(id)` / `closeWindow(id)` / `minimizeWindow(id)` / `restoreWindow(id)` | 操作单个窗口；不存在时返回 `false`。 |
+| `getWindow(id)` | 读取 `ManagedWindow` 摘要。 |
+
+### Dock 自定义
+
+`<Dock />` 支持 `renderItem(item, { active, group })`、`renderBadge(item)`、`order`、`pinned`、`magnify`、`contextMenuItems(item)`、`renderContextMenu`、`reorderable` / `onOrderChange`、`maxItems` 和 `separators`。相同 `groupId` 的窗口合并为一个 Dock 项并显示数量；点击时聚焦最上层可见成员，或还原第一个最小化成员。`reorderable` 使用 HTML5 拖动并回调新顺序；`maxItems` 把多余项收进“更多”菜单。
 
 ### 几何与内容说明
 
 - `defaultPosition` 的百分比相对视口；`{ left: '10%', right: '10%' }` / `{ top: '10%', bottom: '10%' }` 会推导尺寸。持久化几何优先于初始位置。
 - `autosize` 测量内容 + 标题栏 + body padding + footer，优先使用 `ResizeObserver`，并在视口 resize 时重算。
+- `tile(area, count, { columns, rows, gap, padding })` 把 `Rect`（通常是 `workArea(...)`）切成有序网格，返回纯数据；可配合 `defaultRect` 或 `WindowHandle.move/resize` 实现工作区布局。
 - `url` 渲染 iframe 并忽略 `children`；`onLoad` 来自 iframe。
 - `mount` 在水合后 portal；SSR 与首次客户端渲染保持内联，保证首屏确定性。
 - `onBeforeClose` 支持 Promise；待决期间重复关闭请求会被忽略。
@@ -239,7 +305,7 @@ const state = windowRef.current?.getState();
 
 ### `<Dock />`
 
-没有可列出的窗口、Dock 关闭、或存在可见全屏窗口时不渲染。隐藏窗口不列出；最小化的全屏窗口会保留 Dock 以便还原。`dockOnlyMinimized` 仅列出最小化窗口；`dockAutoHide` 保留边缘触发条。`dockItemDisplay` 控制图标 / 图标 + 标题 / 仅标题，`dockStyle` 控制 Dock 表面。右键 Dock 项可还原 / 最小化 / 最大化 / 关闭。
+没有可列出的窗口、Dock 关闭、或存在可见全屏窗口时不渲染。隐藏窗口不列出；最小化的全屏窗口会保留 Dock 以便还原。`dockOnlyMinimized` 仅列出最小化窗口；`dockAutoHide` 保留边缘触发条。`dockItemDisplay` 控制图标 / 图标 + 标题 / 仅标题，`dockStyle` 控制 Dock 表面。右键 Dock 项可还原 / 最小化 / 最大化 / 全屏 / 关闭。
 
 ### 样式与 token
 
@@ -255,13 +321,21 @@ const state = windowRef.current?.getState();
 }
 ```
 
+preset 的 token 使用属性选择器。要覆盖某个 preset，请使用同等或更高特异性的选择器，例如：
+
+```css
+.wm-root[data-wm-preset='macos'] {
+  --wm-accent: #ff375f;
+}
+```
+
 完整 token 列表见发布包中的 `styles.css` 顶部。
 
 ## 可访问性
 
 - 窗口为 `role="dialog"` + `aria-labelledby`；标题栏控件、缩放手柄、Dock 项均有 `aria-label`。
 - `autoFocus` 默认开启：挂载聚焦、卸载归还焦点；可设 `autoFocus={false}`。
-- `focusTrap` 默认关闭：开启后 Tab / Shift+Tab 在窗口内循环，并设置 `aria-modal`。
+- `focusTrap` 默认关闭：开启后 Tab / Shift+Tab 在窗口内循环，并设置 `aria-modal`。`modal` 会启用同样的焦点圈定，增加主题化遮罩并阻断背景指针交互。
 - `keyboardMoveResize` 默认关闭：方向键移动，Shift + 方向键缩放；`keyboardStep` 夹紧 1–100。
 - `escapePolicy` 默认 `fullscreen-first`：先退出全屏，再根据 `closeOnEscape` 关闭；`close` 直接请求关闭，`none` 忽略。
 - 右键菜单支持方向键、Home/End、Escape、Tab 与焦点归还。
@@ -354,7 +428,7 @@ npm run verify        # typecheck + lint + test + build:lib
 - 窗口是 fixed 定位 DOM，不是 OS 窗口，始终位于浏览器视口内。
 - 一个 Provider 拥有一个窗口注册表；多个 Provider 相互隔离，窗口不能跨 Provider 移动。
 - 多显示器 / 跨窗口拖拽不在范围内。
-- 焦点圈定与键盘移动为 opt-in；窗口默认不是模态。
+- 焦点圈定与键盘移动为 opt-in；窗口默认不是模态。设置 `modal` 可启用遮罩与背景隔离。
 - 窗口默认在水合后 portal 到 `document.body`；可用 `mount` 指定宿主。
 - iframe 内容原样渲染；sandbox 与跨域策略由宿主应用负责。
 

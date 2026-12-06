@@ -99,6 +99,9 @@ export default function DemoApp(): React.JSX.Element {
     autosize: settings.autosize,
     autoFocus: settings.autoFocus,
     focusTrap: settings.focusTrap,
+    snapPreset: settings.snapPreset === 'none' ? undefined : settings.snapPreset,
+    modal: settings.modal,
+    closeOnBackdrop: settings.closeOnBackdrop,
     keyboardMoveResize: settings.keyboardMoveResize,
     keyboardStep: settings.keyboardStep,
     escapePolicy: settings.escapePolicy,
@@ -223,6 +226,9 @@ export default function DemoApp(): React.JSX.Element {
                 minWidth={520}
                 minHeight={420}
                 autoFocus={settings.autoFocus}
+                snapPreset={settings.snapPreset === 'none' ? undefined : settings.snapPreset}
+                modal={settings.modal}
+                closeOnBackdrop={settings.closeOnBackdrop}
                 onClose={() => closeWindow(item.id)}
                 {...commonWindowEvents(item.title)}
               >
@@ -307,6 +313,9 @@ export default function DemoApp(): React.JSX.Element {
             autosize={settings.autosize}
             autoFocus={settings.autoFocus}
             focusTrap={settings.focusTrap}
+            snapPreset={settings.snapPreset === 'none' ? undefined : settings.snapPreset}
+            modal={settings.modal}
+            closeOnBackdrop={settings.closeOnBackdrop}
             keyboardMoveResize={settings.keyboardMoveResize}
             keyboardStep={settings.keyboardStep}
             escapePolicy={settings.escapePolicy}

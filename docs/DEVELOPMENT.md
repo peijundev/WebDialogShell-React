@@ -39,7 +39,8 @@ docs/            this guide
 
 `WindowManagerProvider` resolves `WindowManagerConfig`, creates one `WindowStore` per provider and exposes it through context. The store keeps only summaries needed by the Dock: id, title, minimized/maximized/fullscreen/hidden, icon, z-index, order and callbacks. It must not own window content or geometry.
 
-- `resolveConfig` is the single place for defaults and numeric clamping.
+- `resolveConfig` is the single place for defaults, numeric clamping and enum fallbacks. `breakpoint` is clamped to 320–1920 and `zIndexBase` to 0–4000; invalid enum values fall back to the documented defaults.
+- Managed windows start below the dock (5000) and context menu (6000) layers.
 - `createWindowStore` is per provider; never restore a module-level singleton.
 - The default storage adapter is resolved after mount so the first render never touches `localStorage`.
 
@@ -48,6 +49,8 @@ docs/            this guide
 Each `Window` owns its `rect`, `minimized`, `maximized`, `fullscreen`, `hidden`, `snapped`, focus/z-index and reference rects used for restore. Key rules:
 
 - `normalRect()` is the source of truth when exiting maximize / fullscreen / snap.
+- Top-edge snap enters maximized state but writes the pre-snap rect to `restoreRef`.
+- Maximized and snapped rects are derived from the work area and reflow on viewport resize or dock configuration changes.
 - `restore()` clears minimized/maximized/fullscreen/hidden/snapped and returns to normal geometry.
 - Initial state props (`defaultMinimized`, `defaultMaximized`, `defaultFullscreen`, `defaultHidden`, `defaultPosition`, etc.) are applied on mount only.
 - Minimize effects use the Web Animations API and a real Dock item target; fall back to the dock edge when no target exists.
@@ -62,6 +65,7 @@ All reusable geometry lives in `snap.ts` and is unit-tested:
 - `maximizedRect` adds the 8px breathing room.
 - `positionRect` resolves center / px / percent / opposite-edge placement.
 - `snapRect` / `snapZoneFor` cover edges and corners.
+- `tile` splits a work area into ordered grid cells (`columns`, `rows`, `gap`, `padding`).
 - `autosizedRect` combines measured content and chrome.
 
 Do not duplicate these calculations in components.

@@ -232,6 +232,54 @@ export function nearestDockPosition(point: Point, viewport: Viewport): DockPosit
   return left < right ? 'left' : 'right';
 }
 
+export interface TileOptions {
+  /** Preferred column count. Omit to derive a square-ish grid. */
+  columns?: number;
+  /** Preferred row count. Omit to derive it from the column count. */
+  rows?: number;
+  /** Gap between cells in px. */
+  gap?: number;
+  /** Padding inside the tiled area in px. */
+  padding?: number;
+}
+
+/**
+ * Split a work area into `count` grid cells. The returned rects are ordered
+ * left-to-right, top-to-bottom and are already rounded to whole pixels.
+ */
+export function tile(area: Rect, count: number, options: TileOptions = {}): Rect[] {
+  const total = Math.max(0, Math.floor(count));
+  if (total === 0) return [];
+  const gap = Number.isFinite(options.gap) ? Math.max(0, options.gap as number) : 0;
+  const padding = Number.isFinite(options.padding) ? Math.max(0, options.padding as number) : 0;
+  const innerWidth = Math.max(0, area.width - padding * 2);
+  const innerHeight = Math.max(0, area.height - padding * 2);
+
+  let columns = Number.isFinite(options.columns)
+    ? Math.max(1, Math.floor(options.columns as number))
+    : 0;
+  let rows = Number.isFinite(options.rows) ? Math.max(1, Math.floor(options.rows as number)) : 0;
+  if (columns === 0 && rows === 0) columns = Math.ceil(Math.sqrt(total));
+  if (columns === 0) columns = Math.ceil(total / rows);
+  if (rows === 0) rows = Math.ceil(total / columns);
+  rows = Math.max(rows, Math.ceil(total / columns));
+
+  const cellWidth = Math.max(0, (innerWidth - gap * (columns - 1)) / columns);
+  const cellHeight = Math.max(0, (innerHeight - gap * (rows - 1)) / rows);
+  const rects: Rect[] = [];
+  for (let index = 0; index < total; index += 1) {
+    const row = Math.floor(index / columns);
+    const column = index % columns;
+    rects.push({
+      left: Math.round(area.left + padding + column * (cellWidth + gap)),
+      top: Math.round(area.top + padding + row * (cellHeight + gap)),
+      width: Math.round(cellWidth),
+      height: Math.round(cellHeight),
+    });
+  }
+  return rects;
+}
+
 export function clampRect(
   rect: Rect,
   viewport: Viewport,

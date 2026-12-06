@@ -38,6 +38,7 @@ import type {
   Rect,
   SnapZone,
   WindowHandle,
+  WindowLayoutEntry,
   WindowProps,
   WindowState,
   WindowStorage,
@@ -49,9 +50,15 @@ type DragState =
   | { mode: 'move'; start: Point; rect: Rect }
   | { mode: 'resize'; dir: ResizeDir; start: Point; rect: Rect };
 
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+}
+
 const RESIZE_DIRS: ResizeDir[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const EDGE = 120;
 const FALLBACK_VIEWPORT = { width: 1280, height: 800 };
+const MODAL_BACKDROP_Z = 5500;
+const MODAL_WINDOW_Z = 5501;
 
 function hashOffset(key: string): number {
   let hash = 0;
@@ -129,9 +136,12 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     onFullscreen,
     onRestore,
     id,
+    groupId,
+    workspace,
     storageKey,
     defaultRect: defaultRectProp,
     defaultPosition,
+    snapPreset,
     defaultWidth = 900,
     defaultHeight = 640,
     minWidth = 360,
@@ -142,10 +152,26 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     resizable = true,
     className,
     bodyClassName,
+    titleBar,
+    titleBarControls,
+    tabs,
+    activeTab,
+    defaultActiveTab,
+    onTabChange,
     footer,
     url,
     onLoad,
     mount,
+    open,
+    onOpenChange,
+    rect: rectProp,
+    onRectChange,
+    minimized: minimizedProp,
+    onMinimizedChange,
+    maximized: maximizedProp,
+    onMaximizedChange,
+    fullscreen: fullscreenProp,
+    onFullscreenChange,
     closeOnEscape = false,
     defaultMinimized = false,
     defaultMaximized = false,
@@ -159,9 +185,13 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     noMove = false,
     autoFocus = true,
     focusTrap = false,
+    modal = false,
+    closeOnBackdrop = false,
     keyboardMoveResize = false,
     keyboardStep = 16,
     escapePolicy = 'fullscreen-first',
+    contextMenuItems,
+    renderContextMenu,
   }: WindowProps,
   ref,
 ): ReactElement | null {
@@ -173,6 +203,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   const windowId = id ?? instanceId;
   const narrow = useMediaQuery(`(max-width: ${config.breakpoint}px)`);
   const managed = config.enabled && !narrow;
+  const trapFocus = focusTrap || modal;
   const canMinimize = managed && controls.minimize !== false && !noMin;
   const canMaximize = managed && controls.maximize !== false && !noMax;
   const canFullscreen = managed && config.fullscreen && controls.fullscreen !== false && !noFull;
@@ -183,7 +214,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   const rectKey = storageKey ?? `wm:${windowId}:rect`;
   const titleId = useId();
 
-  const [rect, setRect] = useState<Rect>(() => {
+  const [rectState, setRect] = useState<Rect>(() => {
     if (defaultMaximized) {
       return maximizedRect(
         workArea(FALLBACK_VIEWPORT, managed && config.dock, config.dockPosition),
@@ -222,10 +253,15 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       maxHeight,
     );
   });
-  const [minimized, setMinimized] = useState(defaultMinimized);
-  const [maximized, setMaximized] = useState(defaultMaximized);
-  const [fullscreen, setFullscreen] = useState(defaultFullscreen);
-  const [hidden, setHidden] = useState(defaultHidden);
+  const rect = rectProp ?? rectState;
+  const [minimizedState, setMinimized] = useState(defaultMinimized);
+  const [maximizedState, setMaximized] = useState(defaultMaximized);
+  const [fullscreenState, setFullscreen] = useState(defaultFullscreen);
+  const minimized = minimizedProp ?? minimizedState;
+  const maximized = maximizedProp ?? maximizedState;
+  const fullscreen = fullscreenProp ?? fullscreenState;
+  const [hiddenState, setHidden] = useState(defaultHidden);
+  const [tabState, setTabState] = useState(defaultActiveTab ?? tabs?.[0]?.id ?? '');
   const [snapped, setSnapped] = useState(false);
   const [snapPreview, setSnapPreview] = useState<SnapZone | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -234,12 +270,87 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   // Deterministic first render for SSR; the focus effect assigns real order.
   const [zIndex, setZIndex] = useState(config.zIndexBase);
+  const hidden = open === undefined ? hiddenState : !open;
+  const selectedTabId = activeTab ?? tabState;
+  const selectedTab = tabs?.find((tab) => tab.id === selectedTabId) ?? tabs?.[0];
+
+  const onRectChangeRef = useRef(onRectChange);
+  const onMinimizedChangeRef = useRef(onMinimizedChange);
+  const onMaximizedChangeRef = useRef(onMaximizedChange);
+  const onFullscreenChangeRef = useRef(onFullscreenChange);
+  useEffect(() => {
+    onRectChangeRef.current = onRectChange;
+    onMinimizedChangeRef.current = onMinimizedChange;
+    onMaximizedChangeRef.current = onMaximizedChange;
+    onFullscreenChangeRef.current = onFullscreenChange;
+  }, [onRectChange, onMinimizedChange, onMaximizedChange, onFullscreenChange]);
+
+  const previousRectRef = useRef(rectState);
+  const previousMinimizedRef = useRef(minimizedState);
+  const previousMaximizedRef = useRef(maximizedState);
+  const previousFullscreenRef = useRef(fullscreenState);
+
+  useEffect(() => {
+    if (rectProp) setRect(rectProp);
+  }, [rectProp]);
+  useEffect(() => {
+    if (previousRectRef.current === rectState) return;
+    previousRectRef.current = rectState;
+    if (rectProp && sameRect(rectState, rectProp)) return;
+    onRectChangeRef.current?.(rectState);
+  }, [rectState, rectProp]);
+
+  useEffect(() => {
+    if (minimizedProp !== undefined) setMinimized(minimizedProp);
+  }, [minimizedProp]);
+  useEffect(() => {
+    if (previousMinimizedRef.current === minimizedState) return;
+    previousMinimizedRef.current = minimizedState;
+    if (minimizedProp !== undefined && minimizedState === minimizedProp) return;
+    onMinimizedChangeRef.current?.(minimizedState);
+  }, [minimizedState, minimizedProp]);
+
+  useEffect(() => {
+    if (maximizedProp !== undefined) setMaximized(maximizedProp);
+  }, [maximizedProp]);
+  useEffect(() => {
+    if (previousMaximizedRef.current === maximizedState) return;
+    previousMaximizedRef.current = maximizedState;
+    if (maximizedProp !== undefined && maximizedState === maximizedProp) return;
+    onMaximizedChangeRef.current?.(maximizedState);
+  }, [maximizedState, maximizedProp]);
+
+  useEffect(() => {
+    if (fullscreenProp !== undefined) setFullscreen(fullscreenProp);
+  }, [fullscreenProp]);
+  useEffect(() => {
+    if (previousFullscreenRef.current === fullscreenState) return;
+    previousFullscreenRef.current = fullscreenState;
+    if (fullscreenProp !== undefined && fullscreenState === fullscreenProp) return;
+    onFullscreenChangeRef.current?.(fullscreenState);
+  }, [fullscreenState, fullscreenProp]);
 
   const zRef = useRef(zIndex);
+  const layoutStateRef = useRef<WindowState>({
+    rect,
+    minimized,
+    maximized,
+    fullscreen,
+    hidden,
+    snapped,
+    zIndex,
+  });
   const restoreRef = useRef<Rect | null>(null);
   const snapRestoreRef = useRef<Rect | null>(null);
+  const normalGeometryRef = useRef<Rect | null>(null);
+  const snapZoneRef = useRef<SnapZone | null>(null);
   const snapPreviewRef = useRef<SnapZone | null>(null);
-  const fullscreenRestoreRef = useRef<{ rect: Rect; maximized: boolean; snapped: boolean } | null>(null);
+  const fullscreenRestoreRef = useRef<{
+    rect: Rect;
+    maximized: boolean;
+    snapped: boolean;
+    zone: SnapZone | null;
+  } | null>(null);
   const drag = useRef<DragState | null>(null);
   const frameRef = useRef<number | null>(null);
   const pendingRef = useRef<Rect | null>(null);
@@ -295,6 +406,10 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     else eventsRef.current.onBlur?.();
   }, [focused]);
 
+  useEffect(() => {
+    layoutStateRef.current = { rect, minimized, maximized, fullscreen, hidden, snapped, zIndex };
+  }, [rect, minimized, maximized, fullscreen, hidden, snapped, zIndex]);
+
   const overlayRef = useRef({ minimized, maximized, fullscreen, hidden });
 
   useEffect(() => {
@@ -335,6 +450,12 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     };
   }, [autoFocus, managed, hidden, minimized, portalTarget]);
 
+  // Keep the latest normal geometry available to snapPreset without reacting to
+  // every drag frame.
+  useEffect(() => {
+    if (!maximized && !snapped && !fullscreen) normalGeometryRef.current = rect;
+  }, [rect, maximized, snapped, fullscreen]);
+
   // Hydrate persisted geometry after mount so SSR / hydration stay deterministic.
   // The provider resolves the default storage after mount, so re-run when it changes.
   useEffect(() => {
@@ -367,6 +488,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
         maxHeight,
       ) ?? clampRect(baseRect, viewport, minWidth, minHeight, maxWidth, maxHeight);
     const normalRect = readStoredRect(storage, rectKey, next, minWidth, minHeight, maxWidth, maxHeight);
+    normalGeometryRef.current = normalRect;
     const maximizedInitial = defaultMaximized
       ? maximizedRect(
           workArea(viewport, managed && config.dock, config.dockPosition),
@@ -382,6 +504,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
         rect: maximizedInitial ?? normalRect,
         maximized: defaultMaximized,
         snapped: false,
+        zone: null,
       };
     }
     setRect(maximizedInitial ?? normalRect);
@@ -394,11 +517,21 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     setZIndex(next);
   }, [store]);
 
+  const setVisibility = useCallback((visible: boolean): void => {
+    if (open !== undefined) onOpenChange?.(visible);
+    else setHidden(!visible);
+  }, [open, onOpenChange]);
+
   // Assign stacking order after mount so SSR and first client markup match.
   useEffect(() => {
     bringToFront();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!modal || !managed || hidden || minimized) return;
+    bringToFront();
+  }, [modal, managed, hidden, minimized, bringToFront]);
 
   const minimizeWindow = useCallback((): void => {
     if (minimizingRef.current) return;
@@ -527,6 +660,39 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     [area, maxWidth, maxHeight],
   );
 
+  // Maximized and snapped geometry is derived from the current work area.
+  // Recompute it when the viewport or dock configuration changes.
+  useEffect(() => {
+    if (!managed || narrow || fullscreen || minimized || hidden) return undefined;
+    if (!maximized && !snapped) return undefined;
+    const reflow = (): void => {
+      const zone = snapZoneRef.current;
+      if (snapped && !zone) return;
+      const next = maximized ? maxRect() : snapRectFor(zone as SnapZone);
+      setRect((current) =>
+        current.left === next.left &&
+        current.top === next.top &&
+        current.width === next.width &&
+        current.height === next.height
+          ? current
+          : next,
+      );
+    };
+    reflow();
+    window.addEventListener('resize', reflow);
+    return () => window.removeEventListener('resize', reflow);
+  }, [
+    managed,
+    narrow,
+    fullscreen,
+    minimized,
+    hidden,
+    maximized,
+    snapped,
+    maxRect,
+    snapRectFor,
+  ]);
+
   const zoneFor = useCallback((point: Point): SnapZone | null => {
     if (!managed || !config.snap || maximized || fullscreen) return null;
     return snapZoneFor(point, getViewport(), config.snapThreshold, true, config.snapCorners);
@@ -537,15 +703,49 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     snapPreviewRef.current = null;
     setSnapPreview(null);
     if (zone === 'top') {
+      // Top-edge snap enters maximized state; keep the pre-snap geometry so
+      // restore returns there instead of staying at the maximized rect.
+      restoreRef.current = rect;
+      snapRestoreRef.current = null;
+      snapZoneRef.current = null;
       setRect(maxRect());
       setMaximized(true);
       setSnapped(false);
       return;
     }
+    snapZoneRef.current = zone;
     setRect(snapRectFor(zone));
     setMaximized(false);
     setSnapped(true);
   }, [rect, maxRect, snapRectFor]);
+
+  useEffect(() => {
+    if (!snapPreset || !managed || narrow || fullscreen) return;
+    const base =
+      maximized && restoreRef.current
+        ? restoreRef.current
+        : snapped && snapRestoreRef.current
+          ? snapRestoreRef.current
+          : normalGeometryRef.current ?? rect;
+    if (snapPreset === 'top') {
+      restoreRef.current = base;
+      snapRestoreRef.current = null;
+      snapZoneRef.current = null;
+      setRect(maxRect());
+      setMaximized(true);
+      setSnapped(false);
+      return;
+    }
+    restoreRef.current = null;
+    snapRestoreRef.current = base;
+    snapZoneRef.current = snapPreset;
+    setRect(snapRectFor(snapPreset));
+    setMaximized(false);
+    setSnapped(true);
+    // snapPreset is an initial layout: reacting to rect changes would re-snap
+    // after the user drags or restores the window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapPreset, config.storage, managed, narrow, fullscreen, maxRect, snapRectFor]);
 
   const toggleFullscreen = useCallback((): void => {
     if (!managed || !config.fullscreen) return;
@@ -557,13 +757,15 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
         setRect(previous.rect);
         setMaximized(previous.maximized);
         setSnapped(previous.snapped);
+        snapZoneRef.current = previous.zone;
       }
       return;
     }
-    fullscreenRestoreRef.current = { rect, maximized, snapped };
+    fullscreenRestoreRef.current = { rect, maximized, snapped, zone: snapZoneRef.current };
     setFullscreen(true);
     setMaximized(false);
     setSnapped(false);
+    snapZoneRef.current = null;
     snapPreviewRef.current = null;
     setSnapPreview(null);
   }, [managed, config.fullscreen, fullscreen, rect, maximized, snapped]);
@@ -573,10 +775,14 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     if (maximized) {
       if (restoreRef.current) setRect(restoreRef.current);
       setMaximized(false);
+      restoreRef.current = null;
+      snapRestoreRef.current = null;
+      snapZoneRef.current = null;
       return;
     }
     restoreRef.current = snapped && snapRestoreRef.current ? snapRestoreRef.current : rect;
     setSnapped(false);
+    snapZoneRef.current = null;
     setRect(maxRect());
     setMaximized(true);
   }, [narrow, fullscreen, maximized, snapped, rect, maxRect]);
@@ -620,7 +826,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   useEffect(() => {
     if (escapePolicy === 'none') return undefined;
     function onKey(event: KeyboardEvent): void {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented || contextMenu) return;
       if (escapePolicy === 'close') {
         if (focused) requestClose();
         return;
@@ -633,11 +839,34 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [escapePolicy, fullscreen, closeOnEscape, toggleFullscreen, requestClose, focused]);
+  }, [escapePolicy, fullscreen, closeOnEscape, toggleFullscreen, requestClose, focused, contextMenu]);
 
   useEffect(() => {
     if (!managed) setMinimized(false);
   }, [managed]);
+
+  const getLayout = useCallback((): WindowLayoutEntry => ({
+    ...layoutStateRef.current,
+    id: windowId,
+    workspace,
+    snapZone: snapZoneRef.current,
+    restoreRect: restoreRef.current ?? undefined,
+    snapRestoreRect: snapRestoreRef.current ?? undefined,
+  }), [windowId, workspace]);
+
+  const applyLayout = useCallback((entry: WindowLayoutEntry): void => {
+    setRect(entry.rect);
+    setMinimized(entry.minimized);
+    setMaximized(entry.maximized);
+    setFullscreen(entry.fullscreen);
+    setVisibility(!entry.hidden);
+    setSnapped(entry.snapped);
+    snapZoneRef.current = entry.snapZone ?? null;
+    restoreRef.current = entry.restoreRect ?? (entry.maximized ? entry.rect : null);
+    snapRestoreRef.current =
+      entry.snapRestoreRect ?? (entry.snapped ? entry.rect : null);
+    fullscreenRestoreRef.current = null;
+  }, [setVisibility]);
 
   useEffect(() => {
     if (!managed) {
@@ -653,12 +882,16 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       hidden,
       icon,
       zIndex,
+      groupId,
+      workspace,
       minimize: minimizeWindow,
       restore: restoreWindow,
       focus: bringToFront,
       toggleMaximize: toggleMaximizeForMenu,
       toggleFullscreen: toggleFullscreenForMenu,
       close: requestClose,
+      getLayout,
+      applyLayout,
     });
     return () => store.unregister(windowId);
   }, [
@@ -672,12 +905,16 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     hidden,
     icon,
     zIndex,
+    groupId,
+    workspace,
     minimizeWindow,
     restoreWindow,
     bringToFront,
     toggleMaximizeForMenu,
     toggleFullscreenForMenu,
     requestClose,
+    getLayout,
+    applyLayout,
   ]);
 
   useEffect(() => {
@@ -861,13 +1098,20 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
   function startMove(event: ReactPointerEvent<HTMLElement>): void {
     if (event.button !== 0) return;
     if (!canMove || narrow || maximized || fullscreen) return;
-    if ((event.target as HTMLElement).closest('button')) return;
+    if (
+      (event.target as HTMLElement).closest(
+        'button, input, select, textarea, a, [contenteditable="true"], [data-wm-no-drag]',
+      )
+    ) {
+      return;
+    }
     bringToFront();
     let start = rect;
     if (snapped && snapRestoreRef.current) {
       start = snapRestoreRef.current;
       setRect(start);
       setSnapped(false);
+      snapZoneRef.current = null;
     }
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
     drag.current = { mode: 'move', start: { x: event.clientX, y: event.clientY }, rect: start };
@@ -881,6 +1125,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     if (snapped) {
       setSnapped(false);
       snapRestoreRef.current = null;
+      snapZoneRef.current = null;
     }
     bringToFront();
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
@@ -925,11 +1170,14 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     setMinimized(false);
     setFullscreen(false);
     setMaximized(false);
-    setHidden(false);
+    setVisibility(true);
     setSnapped(false);
+    snapZoneRef.current = null;
+    snapRestoreRef.current = null;
+    restoreRef.current = null;
     if (wasOverlaid) setRect(target);
     bringToFront();
-  }, [managed, fullscreen, maximized, snapped, hidden, normalRect, bringToFront]);
+  }, [managed, fullscreen, maximized, snapped, hidden, normalRect, bringToFront, setVisibility]);
 
   const maximizeFromHandle = useCallback((): void => {
     if (!managed || narrow || fullscreen || maximized) return;
@@ -953,6 +1201,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
         toggleMaximize();
       } else if (snapped) {
         setSnapped(false);
+        snapZoneRef.current = null;
       }
       const next = clampRect({ ...base, ...patch }, getViewport(), minWidth, minHeight, maxWidth, maxHeight);
       setRect(next);
@@ -985,11 +1234,11 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       },
       restore: restoreAll,
       show: () => {
-        setHidden(false);
+        setVisibility(true);
         if (managed) bringToFront();
       },
       hide: () => {
-        setHidden(true);
+        setVisibility(false);
       },
       maximize: maximizeFromHandle,
       fullscreen: toggleFullscreenFromHandle,
@@ -1006,6 +1255,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       maximizeFromHandle,
       toggleFullscreenFromHandle,
       requestClose,
+      setVisibility,
       applyGeometry,
       getState,
     ],
@@ -1015,7 +1265,7 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     const target = event.target as HTMLElement;
     const typing = Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
 
-    if (event.key === 'Tab' && focusTrap && managed) {
+    if (event.key === 'Tab' && trapFocus && managed) {
       const section = windowRef.current;
       if (!section) return;
       const nodes = Array.from(
@@ -1103,11 +1353,22 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       separatorBefore: true,
     });
   }
+  const extraMenuItems =
+    typeof contextMenuItems === 'function' ? contextMenuItems(getState()) : contextMenuItems;
+  if (extraMenuItems?.length) {
+    extraMenuItems.forEach((item, index) => {
+      contextItems.push({
+        ...item,
+        separatorBefore: item.separatorBefore ?? index === 0,
+      });
+    });
+  }
+  const windowZ = modal ? MODAL_WINDOW_Z : zIndex;
   const style = narrow
-    ? { zIndex }
+    ? { zIndex: windowZ }
     : fullscreen
-      ? { left: 0, top: 0, width: '100vw', height: '100vh', zIndex }
-      : { left: rect.left, top: rect.top, width: rect.width, height: rect.height, zIndex };
+      ? { left: 0, top: 0, width: '100vw', height: '100vh', zIndex: windowZ }
+      : { left: rect.left, top: rect.top, width: rect.width, height: rect.height, zIndex: windowZ };
 
   const frame = (
       <section
@@ -1121,13 +1382,14 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
           maximized ? 'wm-maximized' : '',
           snapped ? 'wm-snapped' : '',
           fullscreen ? 'wm-fullscreen' : '',
+          modal ? 'wm-modal' : '',
           managed ? 'wm-managed' : '',
           className ?? '',
         ].filter(Boolean).join(' ')}
         style={{ ...style, ['--wm-anim' as string]: `${config.animationMs}ms` }}
         role="dialog"
         aria-labelledby={titleId}
-        aria-modal={focusTrap || undefined}
+        aria-modal={trapFocus || undefined}
         tabIndex={-1}
         onPointerDown={bringToFront}
         onKeyDown={handleWindowKeyDown}
@@ -1146,76 +1408,152 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
           ref={headerRef}
           className={['wm-titlebar', canMove ? '' : 'wm-titlebar-static'].filter(Boolean).join(' ')}
           onPointerDown={startMove}
-          onDoubleClick={narrow || !canMaximize ? undefined : toggleMaximize}
+          onDoubleClick={
+            narrow || !canMaximize
+              ? undefined
+              : (event) => {
+                  if (
+                    (event.target as HTMLElement).closest(
+                      'button, input, select, textarea, a, [contenteditable="true"], [data-wm-no-drag]',
+                    )
+                  ) {
+                    return;
+                  }
+                  toggleMaximize();
+                }
+          }
           onContextMenu={handleTitleContextMenu}
           title={narrow ? undefined : config.labels.windowHint}
         >
-          <div className="wm-title-group">
-            {titleIcon && (
-              <span className="wm-title-icon" aria-hidden="true">
-                {titleIcon}
-              </span>
-            )}
-            <h2 id={titleId}>{title}</h2>
-          </div>
-          <div className="wm-controls">
-            {managed && (
+          <div className={['wm-title-group', titleBar ? 'wm-title-group-custom' : ''].filter(Boolean).join(' ')}>
+            {titleBar ? (
               <>
-                {canMinimize && (
-                  <button
-                    className="wm-control"
-                    data-wm-control="minimize"
-                    type="button"
-                    title={config.labels.minimize}
-                    aria-label={config.labels.minimize}
-                    onClick={minimizeWindow}
-                  >
-                    ─
-                  </button>
+                <h2 id={titleId} className="wm-sr-only">{title}</h2>
+                <div className="wm-title-custom">{titleBar}</div>
+              </>
+            ) : (
+              <>
+                {titleIcon && (
+                  <span className="wm-title-icon" aria-hidden="true">
+                    {titleIcon}
+                  </span>
                 )}
-                {canFullscreen && (
-                  <button
-                    className="wm-control"
-                    data-wm-control="fullscreen"
-                    type="button"
-                    title={fullscreen ? config.labels.exitFullscreen : config.labels.fullscreen}
-                    aria-label={fullscreen ? config.labels.exitFullscreen : config.labels.fullscreen}
-                    onClick={toggleFullscreen}
-                  >
-                    {fullscreen ? '⛉' : '⛶'}
-                  </button>
+                <h2 id={titleId}>{title}</h2>
+              </>
+            )}
+          </div>
+          <div
+            className={['wm-controls', titleBarControls ? 'wm-controls-custom' : ''].filter(Boolean).join(' ')}
+            data-wm-no-drag=""
+          >
+            {titleBarControls ?? (
+              <>
+                {managed && (
+                  <>
+                    {canMinimize && (
+                      <button
+                        className="wm-control"
+                        data-wm-control="minimize"
+                        type="button"
+                        title={config.labels.minimize}
+                        aria-label={config.labels.minimize}
+                        onClick={minimizeWindow}
+                      >
+                        ─
+                      </button>
+                    )}
+                    {canFullscreen && (
+                      <button
+                        className="wm-control"
+                        data-wm-control="fullscreen"
+                        type="button"
+                        title={fullscreen ? config.labels.exitFullscreen : config.labels.fullscreen}
+                        aria-label={fullscreen ? config.labels.exitFullscreen : config.labels.fullscreen}
+                        onClick={toggleFullscreen}
+                      >
+                        {fullscreen ? '⛉' : '⛶'}
+                      </button>
+                    )}
+                    {!fullscreen && canMaximize && (
+                      <button
+                        className="wm-control"
+                        data-wm-control="maximize"
+                        data-wm-state={maximized ? 'restore' : 'maximize'}
+                        type="button"
+                        title={maximized ? config.labels.restore : config.labels.maximize}
+                        aria-label={maximized ? config.labels.restore : config.labels.maximize}
+                        onClick={toggleMaximize}
+                      >
+                        {maximized ? '❐' : '□'}
+                      </button>
+                    )}
+                  </>
                 )}
-                {!fullscreen && canMaximize && (
+                {canClose && (
                   <button
-                    className="wm-control"
-                    data-wm-control="maximize"
-                    data-wm-state={maximized ? 'restore' : 'maximize'}
+                    className="wm-control wm-close"
+                    data-wm-control="close"
                     type="button"
-                    title={maximized ? config.labels.restore : config.labels.maximize}
-                    aria-label={maximized ? config.labels.restore : config.labels.maximize}
-                    onClick={toggleMaximize}
+                    title={config.labels.close}
+                    aria-label={config.labels.close}
+                    onClick={requestClose}
                   >
-                    {maximized ? '❐' : '□'}
+                    ×
                   </button>
                 )}
               </>
             )}
-            {canClose && (
-              <button
-                className="wm-control wm-close"
-                data-wm-control="close"
-                type="button"
-                title={config.labels.close}
-                aria-label={config.labels.close}
-                onClick={requestClose}
-              >
-                ×
-              </button>
-            )}
           </div>
         </header>
-        <div ref={bodyRef} className={['wm-body', bodyClassName ?? ''].filter(Boolean).join(' ')}>
-          {url ? (
+        {tabs && tabs.length > 0 && (
+          <div className="wm-tabs" role="tablist" aria-label={title}>
+            {tabs.map((tab) => {
+              const selected = tab.id === selectedTab?.id;
+              const tabIcon = renderWindowIconContent(tab.icon);
+              return (
+                <button
+                  key={tab.id}
+                  id={`${windowId}-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`${windowId}-panel-${tab.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  disabled={tab.disabled}
+                  className={['wm-tab', selected ? 'wm-tab-active' : ''].filter(Boolean).join(' ')}
+                  onClick={() => {
+                    if (tab.disabled) return;
+                    if (activeTab === undefined) setTabState(tab.id);
+                    onTabChange?.(tab.id);
+                  }}
+                >
+                  {tabIcon && (
+                    <span className="wm-tab-icon" aria-hidden="true">
+                      {tabIcon}
+                    </span>
+                  )}
+                  <span className="wm-tab-title">{tab.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div
+          ref={bodyRef}
+          className={['wm-body', bodyClassName ?? ''].filter(Boolean).join(' ')}
+          id={tabs && selectedTab ? `${windowId}-panel-${selectedTab.id}` : undefined}
+          role={tabs ? 'tabpanel' : undefined}
+          aria-labelledby={tabs && selectedTab ? `${windowId}-tab-${selectedTab.id}` : undefined}
+        >
+          {tabs ? (
+            autosize ? (
+              <div ref={contentRef} className="wm-body-autosize">
+                {selectedTab?.content}
+              </div>
+            ) : (
+              selectedTab?.content
+            )
+          ) : url ? (
             <iframe className="wm-iframe" src={url} title={title} onLoad={onLoad} />
           ) : autosize ? (
             <div ref={contentRef} className="wm-body-autosize">
@@ -1233,6 +1571,31 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       </section>
   );
 
+  const backdrop = modal ? (
+    <div
+      className="wm-backdrop"
+      data-wm-modal-backdrop=""
+      aria-hidden="true"
+      style={{ zIndex: MODAL_BACKDROP_Z }}
+      onPointerDown={
+        closeOnBackdrop
+          ? (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              requestClose();
+            }
+          : undefined
+      }
+    />
+  ) : null;
+
+  const content = (
+    <>
+      {backdrop}
+      {frame}
+    </>
+  );
+
   const themedFrame = portalTarget ? (
     <div
       className="wm-root"
@@ -1240,10 +1603,10 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
       data-wm-preset={config.themePreset}
       style={{ display: 'contents' }}
     >
-      {frame}
+      {content}
     </div>
   ) : (
-    frame
+    content
   );
 
   const preview =
@@ -1274,15 +1637,24 @@ const Window = forwardRef<WindowHandle, WindowProps>(function Window(
     <>
       {portalTarget ? createPortal(themedFrame, portalTarget) : themedFrame}
       {preview}
-      {contextMenu && (
-        <ContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          label={config.labels.contextMenu ?? 'Window menu'}
-          items={contextItems}
-          onClose={closeContextMenu}
-        />
-      )}
+      {contextMenu &&
+        (renderContextMenu ? (
+          renderContextMenu({
+            x: contextMenu.x,
+            y: contextMenu.y,
+            label: config.labels.contextMenu ?? 'Window menu',
+            items: contextItems,
+            onClose: closeContextMenu,
+          })
+        ) : (
+          <ContextMenu
+            x={contextMenu.x}
+            y={contextMenu.y}
+            label={config.labels.contextMenu ?? 'Window menu'}
+            items={contextItems}
+            onClose={closeContextMenu}
+          />
+        ))}
     </>
   );
 });

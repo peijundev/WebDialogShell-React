@@ -22,8 +22,10 @@ import {
   Window,
   Dock,
   WindowManagerProvider,
+  WindowManagerWindows,
   createWindowStore,
   useManagedWindows,
+  useWindowManagerApi,
   useWindowManagerConfig,
   useWindowStore,
   DEFAULT_LABELS,
@@ -32,6 +34,7 @@ import {
   maximizedRect,
   snapRect,
   snapZoneFor,
+  tile,
   nearestDockPosition,
   clampRect,
   positionRect,
@@ -41,7 +44,7 @@ import {
 } from '@peijundev/libwebdialogshell-react';
 ```
 
-Types such as `WindowProps`, `WindowManagerConfig`, `WindowHandle`, `WindowState`, `WindowPosition`, `WindowIcon`, `ThemePreset`, `DockStyle` and `SnapZone` are exported from the same entry point.
+Types such as `WindowProps`, `WindowManagerConfig`, `WindowHandle`, `WindowState`, `WindowLayout`, `WindowManagerApi`, `OpenWindowConfig`, `WindowTab`, `WindowPosition`, `WindowIcon`, `ThemePreset`, `DockStyle`, `DockProps`, `ContextMenuItem`, `ContextMenuRenderProps` and `SnapZone` are exported from the same entry point.
 
 ## Features
 
@@ -53,20 +56,23 @@ Types such as `WindowProps`, `WindowManagerConfig`, `WindowHandle`, `WindowState
 - Per-window control switches (`controls` / `noMin` / `noMax` / ...)
 - Edge and corner snapping: left / right / bottom halves, top maximizes, corners quarter the work area
 - `defaultPosition` with px / percentages / center, plus `maxWidth` / `maxHeight`
+- Custom titlebar content and controls via `titleBar` / `titleBarControls`
+- Preset splits via `snapPreset`, plus a pure `tile()` grid helper
+- Modal backdrop and focus isolation via `modal`
 - Content autosizing with min / max bounds
 - iframe / URL content, `onLoad`, and a custom portal `mount`
 - Built-in `macos` / `material` / `breeze` / `adwaita` theme presets with matching window decoration
-- macOS Genie, KDE Magic Lamp and Material scale minimize animations
+- macOS Genie, KDE Magic Lamp and Material / Adwaita scale minimize animations
 - Material 3 button ripples
 - Dock with every visible or minimized window: restore, focus, "show desktop"
 - Draggable dock: bottom / left / right, with edge snapping
 - Dock styles: plain / glass / tonal / panel; icon, icon + title or title-only items
-- Themed right-click menus on titlebars and dock items (minimize / maximize / close)
+- Themed right-click menus on titlebars and dock items (minimize / maximize / fullscreen / close)
 - Optional dock auto-hide, wrapping, and minimized-only mode
 - Maximized and snapped windows reserve space for the dock
 - Per-window geometry persistence through an injectable storage adapter
 - Light / dark / system theme tokens, fully overridable with CSS variables
-- Narrow viewports fall back to full-screen windows without WM chrome
+- Narrow viewports render full-screen windows while keeping the titlebar and close button, and disable drag, resize, minimize, maximize and fullscreen controls
 - SSR-safe initial render (geometry hydrates after mount)
 
 ## Install
@@ -153,7 +159,7 @@ const state = windowRef.current?.getState();
 
 | Option | Default | Description |
 |---|---|---|
-| `enabled` | `true` | Master switch. `false` renders plain fixed windows without WM chrome. |
+| `enabled` | `true` | Master switch. `false` renders windows without drag, resize, minimize, maximize or fullscreen management. |
 | `dock` | `true` | Show the dock. |
 | `dockPosition` | `'bottom'` | `bottom` / `left` / `right`. |
 | `dockAutoHide` | `false` | Hide the dock until the pointer reaches its screen edge. |
@@ -169,7 +175,7 @@ const state = windowRef.current?.getState();
 | `snapPreview` | `true` | Show the translucent snap target preview while dragging. |
 | `fullscreen` | `true` | Show the fullscreen control. |
 | `animationMs` | `160` | Open/restore animation, 0–600. |
-| `breakpoint` | `860` | At or below this viewport width windows render full-screen. |
+| `breakpoint` | `860` | Narrow-mode width, clamped to 320–1920. At or below it windows render full-screen with the titlebar and close button preserved. |
 | `theme` | `'light'` | `light` / `dark` / `system`. |
 | `themePreset` | `'default'` | `default` / `macos` / `material` / `breeze` / `adwaita` token + decoration preset. |
 | `ripple` | `true` | Material 3 ripple on window / dock buttons when the preset is `material`. |
@@ -177,7 +183,7 @@ const state = windowRef.current?.getState();
 | `minimizeEffect` | `'auto'` | `auto` / `none` / `genie` / `lamp` / `scale`; duration follows `animationMs`. |
 | `labels` | English | Override any UI string; `ZH_CN_LABELS` is exported. |
 | `storage` | `localStorage` | `{ getItem, setItem }` adapter, or `null` to disable persistence. |
-| `zIndexBase` | `1000` | Base z-index for managed windows. |
+| `zIndexBase` | `1000` | Base z-index for managed windows, clamped to 0–4000. Windows start below the dock (5000) and context menu (6000) layers. |
 
 ### `<Window>`
 
@@ -185,6 +191,8 @@ const state = windowRef.current?.getState();
 |---|---|---|
 | `title` | required | Titlebar text and dock label. |
 | `icon` | — | Titlebar + dock icon: React node (inline SVG / emoji), image or SVG URL, or `{ src, alt }`. Dock falls back to a dot. |
+| `titleBar` | — | Replace the default icon + title content. The titlebar keeps drag, double-click maximize and the context menu; `title` remains the accessible label. |
+| `titleBarControls` | — | Replace the default minimize / maximize / fullscreen / close buttons. Use a `ref` `WindowHandle` for actions. |
 | `ref` | — | `WindowHandle` for `focus` / `minimize` / `restore` / `show` / `hide` / `maximize` / `fullscreen` / `close` / `move` / `resize` / `getState`. |
 | `onClose` | — | Close handler, called after `onBeforeClose` allows the close. |
 | `onBeforeClose` | — | Return `false` (or resolve `false`) to cancel a close request. |
@@ -197,9 +205,17 @@ const state = windowRef.current?.getState();
 | `defaultFullscreen` | `false` | Start fullscreen. |
 | `defaultHidden` | `false` | Start hidden; not rendered and not listed in the dock. |
 | `id` | `useId()` | Stable id, also used for persistence. |
+| `groupId` | — | Group id; dock entries with the same group collapse into one item with a count. |
+| `open` / `onOpenChange` | — | Controlled visibility. `show()` / `hide()` call `onOpenChange` instead of mutating internal visibility. |
+| `rect` / `onRectChange` | — | Controlled geometry; the window renders `rect` and emits every requested geometry change. |
+| `minimized` / `onMinimizedChange` | — | Controlled minimized state. |
+| `maximized` / `onMaximizedChange` | — | Controlled maximized state. |
+| `fullscreen` / `onFullscreenChange` | — | Controlled fullscreen state. |
+| `workspace` | — | Workspace id; `setWorkspace(id)` hides windows from other workspaces. |
 | `storageKey` | `wm:<id>:rect` | Override the rect storage key. |
 | `defaultRect` | — | `{ left, top, width, height }` partial. |
 | `defaultPosition` | — | `'center'` or `{ top, right, bottom, left }`; values are px or `'25%'`. Opposite edges derive the size. Stored geometry wins. |
+| `snapPreset` | — | Apply a preset `SnapZone` after mount and when the prop changes; `top` enters maximized state. It reflows with viewport / dock changes until the user drags or restores the window. |
 | `defaultWidth` / `defaultHeight` | `900` / `640` | Initial size. |
 | `minWidth` / `minHeight` | `360` / `220` | Minimum size. |
 | `maxWidth` / `maxHeight` | — | Maximum size, applied to initial geometry, resize, maximize and snap. |
@@ -216,15 +232,65 @@ const state = windowRef.current?.getState();
 | `escapePolicy` | `'fullscreen-first'` | `fullscreen-first` / `close` / `none`. Close actions apply to the focused window; fullscreen exits regardless. |
 | `autoFocus` | `true` | Focus the window on mount and return focus to the previous element on unmount. |
 | `focusTrap` | `false` | Keep Tab focus inside the window; sets `aria-modal`. |
+| `modal` | `false` | Render a themed backdrop, trap focus by default, block background pointer input and raise the window to the modal layer. |
+| `closeOnBackdrop` | `false` | Close when the modal backdrop is pressed. Uses the same close guard as the close button. |
 | `keyboardMoveResize` | `false` | Arrow keys move; Shift + arrows resize. |
 | `keyboardStep` | `16` | Keyboard move / resize step in px (1–100). |
+| `contextMenuItems` | — | Extra titlebar menu items, or `(state) => items`; supports icons, shortcuts, nested `submenu` items and async actions. |
+| `renderContextMenu` | — | Replace the built-in context menu renderer. |
+| `tabs` | — | `WindowTab[]`; renders a tab strip and the active tab content. |
+| `activeTab` / `defaultActiveTab` / `onTabChange` | — | Controlled / uncontrolled active tab. |
 
 Event callbacks are notifications only; returning a value does not change window behaviour. The initial top-most window receives `onFocus` after mount.
+
+### Layout and window manager API
+
+Mount `<WindowManagerWindows />` once inside the provider to use `api.openWindow()`:
+
+```tsx
+<WindowManagerProvider config={config}>
+  <WindowManagerWindows />
+  <Dock />
+</WindowManagerProvider>
+```
+
+```tsx
+const api = useWindowManagerApi();
+
+api.openWindow({ id: 'details', title: 'Details', children: <Details /> });
+api.tileAll({ columns: 2, gap: 12 });
+api.cascade({ offset: 28 });
+api.minimizeAll();
+api.restoreAll();
+api.closeAll();
+
+const layout = api.getLayout();
+api.saveLayout('editor');
+api.applyLayout(api.loadLayout('editor')!);
+```
+
+| Method | Description |
+|---|---|
+| `getLayout()` | Snapshot every managed window: rect, state, snap zone and restore rects. |
+| `applyLayout(layout)` | Apply a saved `WindowLayout` to matching window ids. |
+| `saveLayout(name)` / `loadLayout(name)` | Persist / read a named layout through the provider storage. |
+| `getWorkspace()` / `setWorkspace(id)` | Read or switch the active workspace; windows with a different `workspace` are hidden. |
+| `openWindow(config)` / `getOpenWindows()` | Queue / read imperatively created windows; render them with `<WindowManagerWindows />`. |
+| `tileAll(options)` | Tile visible windows inside the dock-aware work area. |
+| `cascade(options)` | Cascade visible windows with an offset. |
+| `minimizeAll()` / `restoreAll()` / `closeAll()` | Batch actions. |
+| `focusWindow(id)` / `closeWindow(id)` / `minimizeWindow(id)` / `restoreWindow(id)` | Target one window; returns `false` when missing. |
+| `getWindow(id)` | Read the registered `ManagedWindow` summary. |
+
+### Dock customization
+
+`<Dock />` accepts optional props: `renderItem(item, { active, group })`, `renderBadge(item)`, `order`, `pinned`, `magnify`, `contextMenuItems(item)`, `renderContextMenu`, `reorderable` / `onOrderChange`, `maxItems` and `separators`. Windows sharing a `groupId` collapse into one item with a group count; clicking it focuses the top visible member or restores the first minimized member. `reorderable` uses HTML5 drag events and emits the new id order; `maxItems` collapses the rest into a “More” menu.
 
 ### Geometry and content notes
 
 - `defaultPosition` percentages are relative to the viewport. `{ left: '10%', right: '10%' }` and `{ top: '10%', bottom: '10%' }` derive the size from the opposite edges. Persisted geometry takes precedence over the initial position.
 - `autosize` measures content plus titlebar / body padding / footer, uses `ResizeObserver` when available, and re-measures on viewport resize. Min / max bounds still apply.
+- `tile(area, count, { columns, rows, gap, padding })` splits a `Rect` (usually `workArea(...)`) into ordered grid cells. It is a pure helper; combine it with `defaultRect` or `WindowHandle.move/resize` for workspace layouts.
 - `url` renders an iframe and ignores `children`; `onLoad` fires from that iframe.
 - `mount` portals the window after hydration. SSR and the first client render stay inline, so the markup remains deterministic.
 - `onBeforeClose` may return a promise; repeated close requests are ignored while a decision is pending.
@@ -249,13 +315,21 @@ Import `@peijundev/libwebdialogshell-react/styles.css` once. All classes are nam
 }
 ```
 
+Preset token blocks use attribute selectors. To override a preset, use an equally or more specific selector, for example:
+
+```css
+.wm-root[data-wm-preset='macos'] {
+  --wm-accent: #ff375f;
+}
+```
+
 The full token list is at the top of the published `styles.css`.
 
 ## Accessibility
 
 - The frame is `role="dialog"` with `aria-labelledby`; titlebar controls, resize handles and dock items have `aria-label`.
 - `autoFocus` (default `true`) moves focus into the window after mount and returns it to the previously focused element when the window unmounts. Set `autoFocus={false}` to opt out.
-- `focusTrap` (default `false`) keeps Tab / Shift+Tab inside the window and adds `aria-modal="true"`.
+- `focusTrap` (default `false`) keeps Tab / Shift+Tab inside the window and adds `aria-modal="true"`. `modal` enables the same trap, adds a themed backdrop and blocks background pointer input.
 - `keyboardMoveResize` (default `false`) enables arrow-key movement and Shift + arrow resizing; `keyboardStep` defaults to 16px and is clamped to 1–100.
 - `escapePolicy` defaults to `fullscreen-first`: exit fullscreen first, then close when `closeOnEscape` is set. `close` always requests a close; `none` ignores Escape.
 - The Demo exposes toggles for auto focus, focus trap, keyboard movement and the Escape policy.
@@ -286,7 +360,7 @@ Theme tokens are defined on `.wm-root` and can be overridden there or on `.wm-ro
 - `breeze`: KDE Breeze/Plasma 6 colors from BreezeLight / BreezeDark, flat active titlebar, Qt-style line-icon window buttons, square blue-selection menus and a panel dock.
 - `adwaita`: GNOME Adwaita headerbar, centered title, circular right-side controls, 12px window radius and a glass dock.
 
-The macOS, Breeze and Adwaita presets use three-button decorations and hide the separate fullscreen button; fullscreen is still available through `WindowHandle.fullscreen()`. Right-click a titlebar or dock item for the themed action menu.
+The macOS, Breeze and Adwaita presets use three-button decorations and hide the separate fullscreen button; fullscreen is still available through `WindowHandle.fullscreen()`. Right-click a titlebar or dock item for the themed action menu. The menu supports ArrowUp / ArrowDown, Home / End, Escape to close, and Tab to dismiss while returning focus to the trigger.
 
 `minimizeEffect: 'auto'` chooses Genie for macOS, Magic Lamp for Breeze, scale for Material / Adwaita and none for the default preset. The animation duration follows `animationMs`; `prefers-reduced-motion` skips the effect. `dockStyle` can override the dock surface independently, and `dockItemDisplay` switches between icon, icon + title and title-only items. `@media (prefers-reduced-motion: reduce)` also disables the window open animation, dock transition and Material ripple; `animationMs: 0` disables the window animation explicitly.
 
@@ -352,7 +426,7 @@ The Vite dev URL is pinned in `vite.config.ts` (`host: 127.0.0.1`, `port: 5173`,
 - Managed windows are fixed-position DOM nodes, not OS windows; they stay inside the browser viewport.
 - One provider owns one window registry. Multiple providers on one page are isolated, but windows cannot move between them.
 - Multi-monitor / cross-window dragging is out of scope.
-- Focus trapping and keyboard movement are opt-in (`focusTrap`, `keyboardMoveResize`); windows are not modal by default.
+- Focus trapping and keyboard movement are opt-in (`focusTrap`, `keyboardMoveResize`); windows are not modal by default. Set `modal` for a backdrop and background isolation.
 - Windows portal to `document.body` by default after hydration; use `mount` to choose another host.
 - iframe content is rendered as-is; sandboxing and cross-origin policies belong to the host app.
 
